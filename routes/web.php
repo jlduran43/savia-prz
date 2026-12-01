@@ -2282,7 +2282,7 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get(
         '/compras/recepcion-bienes-servicios/contenido',
-        [RecepcionBienesServiciosController::class, 'screen']
+        [RecepcionBienesServiciosController::class, 'contenido']
     )->name('compras.recepcion-bienes-servicios.contenido');
 
 });
