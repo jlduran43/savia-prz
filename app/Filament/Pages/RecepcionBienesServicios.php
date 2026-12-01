@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use Filament\Pages\Page;
 use UnitEnum;
+use Filament\Support\Enums\Width;
 
 class RecepcionBienesServicios extends Page
 {
@@ -26,5 +27,10 @@ class RecepcionBienesServicios extends Page
     public function getHeading(): string
     {
         return '';
+    }
+
+    public function getMaxContentWidth(): Width
+    {
+        return Width::Full;
     }
 }
