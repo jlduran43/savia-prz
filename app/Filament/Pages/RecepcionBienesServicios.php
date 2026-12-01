@@ -22,4 +22,9 @@ class RecepcionBienesServicios extends Page
     protected string $view = 'filament.pages.recepcion-bienes-servicios';
 
     protected static bool $shouldRegisterNavigation = true;
+
+    public function getHeading(): string
+    {
+        return '';
+    }
 }
