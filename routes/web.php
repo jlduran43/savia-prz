@@ -147,7 +147,7 @@ use App\Http\Controllers\DrivePrzSharedTrashController;
 use App\Http\Controllers\DrivePrzClipboardController;
 
 use App\Http\Controllers\RrhhDirectorioController;
-
+use App\Http\Controllers\RecepcionBienesServiciosController;
 use Illuminate\Support\Facades\DB;
 use App\Http\Controllers\RrhhDocumentoController;
 use App\Http\Controllers\DrivePrzEstructuraController;
@@ -2276,3 +2276,13 @@ Route::middleware([
             [RrhhTrabajadorController::class, 'historial']
         )->whereNumber('id')->name('historial');
     });
+
+
+Route::middleware(['auth'])->group(function () {
+
+    Route::get(
+        '/compras/recepcion-bienes-servicios/contenido',
+        [RecepcionBienesServiciosController::class, 'screen']
+    )->name('compras.recepcion-bienes-servicios.contenido');
+
+});
