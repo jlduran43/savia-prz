@@ -33,6 +33,7 @@ use App\Filament\Pages\CajaChica;
 use App\Filament\Pages\Auth\EditProfile;
 use Filament\Support\Assets\Css;
 use App\Filament\Pages\DirectorioPersonal;
+use App\Filament\Pages\RecepcionBienesServicios;
 
 class AdminPanelProvider extends PanelProvider
 {
@@ -95,7 +96,6 @@ class AdminPanelProvider extends PanelProvider
 
                 return $builder->groups([
 
-
                     // PRIMERO: COMPRAS
                     NavigationGroup::make()
                         ->label('Compras')
@@ -117,6 +117,15 @@ class AdminPanelProvider extends PanelProvider
                                 ->isActiveWhen(
                                     fn(): bool => request()->routeIs(
                                         'filament.admin.pages.caja-chica'
+                                    )
+                                ),
+
+                            // Recepción de Bienes y/o Servicios
+                            NavigationItem::make('Recepción de Bienes y/o Servicios')
+                                ->url(RecepcionBienesServicios::getUrl())
+                                ->isActiveWhen(
+                                    fn(): bool => request()->routeIs(
+                                        'filament.admin.pages.recepcion-bienes-servicios'
                                     )
                                 ),
 
