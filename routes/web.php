@@ -145,7 +145,7 @@ use App\Http\Controllers\DrivePrzRenameController;
 use App\Http\Controllers\DrivePrzSharedTrashController;
 
 use App\Http\Controllers\DrivePrzClipboardController;
-
+use App\Http\Controllers\RecepcionBorradorController;
 use App\Http\Controllers\RrhhDirectorioController;
 use App\Http\Controllers\RecepcionBienesServiciosController;
 use Illuminate\Support\Facades\DB;
@@ -2285,4 +2285,11 @@ Route::middleware(['auth'])->group(function () {
         [RecepcionBienesServiciosController::class, 'contenido']
     )->name('compras.recepcion-bienes-servicios.contenido');
 
+});
+
+Route::middleware('auth')->prefix('compras/recepciones-borradores')->name('compras.recepciones.')->group(function(){
+ Route::get('/',[RecepcionBorradorController::class,'index'])->name('borradores');
+ Route::post('/',[RecepcionBorradorController::class,'store'])->name('crear');
+ Route::get('/{id}',[RecepcionBorradorController::class,'editor'])->whereNumber('id')->name('editor');
+ Route::put('/{id}',[RecepcionBorradorController::class,'guardar'])->whereNumber('id')->name('guardar');
 });
