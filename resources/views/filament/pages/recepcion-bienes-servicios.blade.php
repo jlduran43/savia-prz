@@ -1,7 +1,7 @@
 <x-filament-panels::page>
 
     <iframe
-        src="{{ route('compras.recepciones.borradores') }}"
+        src="{{ route('compras.recepcion-bienes-servicios.contenido') }}"
         style="
             display: block;
             width: 100%;
