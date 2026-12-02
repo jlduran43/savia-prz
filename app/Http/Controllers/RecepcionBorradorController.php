@@ -14,7 +14,7 @@ class RecepcionBorradorController extends Controller {
   $row=$this->query($r)->where('id',$id)->first(); abort_unless($row,404);
   $prefix='savia_u'.$r->user()->id.'_r'.$id.'_';
   $scope=fn($s)=>str_replace(['prz_higiene_1422492_5','PRZ_HIGIENE_1422492_5','prz_recepcion_'],[$prefix.'prz_higiene_1422492_5',$prefix.'PRZ_HIGIENE_1422492_5',$prefix.'prz_recepcion_'],$s);
-  $html=file_get_contents(resource_path('recepcion-bienes-servicios/index.html'));
+  $html=file_get_contents(resource_path('compras/recepcion-bienes-servicios/index.html'));
   $html=$scope($html);
   $html=preg_replace_callback('/(data: ")([A-Za-z0-9+\/=]+)(")/',fn($m)=>$m[1].base64_encode($scope(base64_decode($m[2]))).$m[3],$html);
   $config=['prefix'=>$prefix,'revision'=>(int)$row->revision,'datos'=>json_decode($row->datos??'{}',true),'url'=>route('compras.recepciones.guardar',$id),'list'=>route('compras.recepciones.borradores'),'csrf'=>csrf_token()];
