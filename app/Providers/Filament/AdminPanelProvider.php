@@ -4,6 +4,7 @@ namespace App\Providers\Filament;
 
 use App\Filament\Pages\Auth\RequestPasswordReset;
 use App\Filament\Pages\Dashboard;
+use App\Http\Middleware\RequireFullMenuAccess;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -93,6 +94,18 @@ class AdminPanelProvider extends PanelProvider
             ])
 
             ->navigation(function (NavigationBuilder $builder): NavigationBuilder {
+                $drive = NavigationGroup::make()
+                    ->label('Drive PRZ')
+                    ->icon('heroicon-o-circle-stack')
+                    ->items([
+                        NavigationItem::make('Explorador Drive PRZ')
+                            ->url(fn (): string => route('drive-prz-v5.screen'))
+                            ->isActiveWhen(fn (): bool => request()->routeIs('drive-prz-v5.screen')),
+                    ]);
+
+                if (! auth()->user()?->canAccessFullMenu()) {
+                    return $builder->group($drive);
+                }
 
                 return $builder->groups([
 
@@ -144,18 +157,7 @@ class AdminPanelProvider extends PanelProvider
                         ]),
 
                     // TERCERO: DRIVE PRZ
-                    NavigationGroup::make()
-                        ->label('Drive PRZ')
-                        ->icon('heroicon-o-circle-stack')
-                        ->items([
-
-                            NavigationItem::make('Explorador Drive PRZ')
-                                ->url(fn(): string => route('drive-prz-v5.screen'))
-                                ->isActiveWhen(
-                                    fn(): bool => request()->routeIs('drive-prz-v5.screen')
-                                ),
-
-                        ]),
+                    $drive,
                     // TERCERO: USUARIOS
                     ...(
                         auth()->user()?->rol === 'ADMIN'
@@ -215,15 +217,17 @@ class AdminPanelProvider extends PanelProvider
                     }
                     
                     /* Ampliar el ancho de los submenús */
-                        .fi-topbar .fi-dropdown-panel {
-                        min-width: 320px !important;
+                    .fi-topbar .fi-dropdown-panel {
+                        min-width: min(320px, calc(100vw - 2rem)) !important;
                         width: max-content !important;
-                        max-width: 400px !important;
+                        max-width: min(400px, calc(100vw - 2rem)) !important;
                     }
 
                     /* Evitar que los nombres se corten */
-                        .fi-topbar .fi-dropdown-list-item-label {
-                        white-space: nowrap !important;
+                    .fi-topbar .fi-dropdown-list-item-label {
+                        min-width: 0;
+                        white-space: normal !important;
+                        overflow-wrap: anywhere;
                         overflow: visible !important;
                         text-overflow: clip !important;
                     }
@@ -264,6 +268,7 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->authMiddleware([
                 Authenticate::class,
-            ]);
+            ])
+            ->authMiddleware([RequireFullMenuAccess::class], isPersistent: true);
     }
 }

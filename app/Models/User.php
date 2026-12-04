@@ -43,6 +43,7 @@ class User extends Authenticatable implements FilamentUser
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'acceso_menu_completo' => 'boolean',
         ];
     }
 
@@ -69,6 +70,11 @@ class User extends Authenticatable implements FilamentUser
     public function canAccessPanel(Panel $panel): bool
     {
         return true;
+    }
+
+    public function canAccessFullMenu(): bool
+    {
+        return (bool) $this->acceso_menu_completo;
     }
 
     // Carpetas creadas por el usuario
