@@ -2257,6 +2257,11 @@ Route::middleware([
         )->name('store');
 
         Route::get(
+            '/areas',
+            [RrhhTrabajadorController::class, 'areas']
+        )->name('areas');
+
+        Route::get(
             '/{id}',
             [RrhhTrabajadorController::class, 'show']
         )->whereNumber('id')->name('show');

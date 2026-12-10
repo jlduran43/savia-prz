@@ -25,6 +25,7 @@ use Filament\Navigation\NavigationBuilder;
 use Filament\Navigation\NavigationItem;
 use App\Filament\Resources\Cargos\CargoResource;
 use App\Filament\Resources\Departamentos\DepartamentoResource;
+use App\Filament\Resources\RrhhAreas\RrhhAreaResource;
 use App\Filament\Resources\IngresoVehiculos\IngresoVehiculoResource;
 use App\Filament\Resources\MedioPagos\MedioPagoResource;
 use App\Filament\Resources\TipoVehiculos\TipoVehiculoResource;
@@ -151,6 +152,7 @@ class AdminPanelProvider extends PanelProvider
                         ->items([
                             ...CargoResource::getNavigationItems(),
                             ...DepartamentoResource::getNavigationItems(),
+                            ...RrhhAreaResource::getNavigationItems(),
                             ...IngresoVehiculoResource::getNavigationItems(),
                             ...MedioPagoResource::getNavigationItems(),
                             ...TipoVehiculoResource::getNavigationItems(),

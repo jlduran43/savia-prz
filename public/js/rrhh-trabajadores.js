@@ -12,13 +12,54 @@ const init = () => {
  document.body.append(d); const q=id=>d.querySelector('#'+id), f=q('rwForm'); let step=0,busy=false,users=[],listPage=1;
  const groups=[
  [['usuario_id','Usuario SAVIA PRZ (opcional)','select',false,[]],['nombres','Nombres','text',true,150],['apellido_paterno','Primer apellido','text',true,80],['apellido_materno','Segundo apellido','text',false,80],['rut','RUT','text',true,15],['fecha_nacimiento','Fecha de nacimiento','date'],['email','Correo institucional','email',false,255],['telefono','Teléfono institucional','tel',false,30]],
- [['area','Área de desempeño','select',false,[['PRZ general','PRZ general'],['Administración','Administración'],['Operaciones','Operaciones'],['Museo','Museo'],['Marketing','Marketing'],['Otra','Otra / por revisar']]],['cargo','Cargo o función principal','text',true,255],['dependencia', 'Dependencia', 'text', false, 255],['jefatura_directa','Jefatura directa','text',false,255],['cargo_jefe_inmediato', 'Cargo del jefe inmediato', 'text', false, 255],['numero_dependientes','Número de personas que dependen de este trabajador','number',false],['formacion','Profesión o formación','text',false,255]],
+ [['area','Área de desempeño','select',false,[]],['cargo','Cargo o función principal','text',true,255],['dependencia', 'Dependencia', 'select', false, []],['jefatura_directa','Jefatura directa','text',false,255],['cargo_jefe_inmediato', 'Cargo del jefe inmediato', 'text', false, 255],['numero_dependientes','Número de personas que dependen de este trabajador','number',false],['formacion','Profesión o formación','text',false,255]],
  [['tipo_vinculo','Tipo de contrato','select',true,[['codigo_trabajo','Código del Trabajo'],['honorarios','Honorarios']]],['tipo_contrato','Modalidad de contrato','select',true,[['indefinido','Indefinido'],['plazo_fijo','Plazo fijo']]],['tipo_jornada','Jornada laboral','select',true,[['full_time','Full time'],['part_time','Part time']]],['detalle_part_time','Detalle Part Time','select',true,[['a_llamada','A llamada'],['30_hrs','30 horas'],['20_hrs','20 horas'],['otro','Otro']]],['otra_jornada','Especificar jornada','text',true,110],['estado_vinculo','Estado contractual','select',true,[['vigente','Vigente (confirmado)'],['terminado','Finalizado (confirmado)'],['suspendido','Suspendido (confirmado)'],['por_verificar','Pendiente de documentación']]],['situacion_administrativa','Situación administrativa','select',false,[['normal','En funciones'],['vacaciones','Vacaciones'],['permiso','Permiso'],['licencia','Licencia (sin detalle médico)'],['otra','Otra situación']]],['fecha_ingreso','Fecha de ingreso a la institución','date',true],['fecha_inicio','Fecha de inicio contractual','date',true],['fecha_termino','Fecha de término contractual','date'],['fecha_desvinculacion','Fecha de desvinculación efectiva','date']],
  [['observacion','Observación interna (no se exporta)','textarea',false,1000]]];
  const names=['Datos personales','Organización','Contrato','Confirmación']; const panels=[];
  groups.forEach((group,i)=>{const p=document.createElement('section');p.className='rw-grid';if(i===1)p.classList.add('rw-organizacion');p.hidden=i!==0;panels.push(p);q('rwFields').append(p);group.forEach(([name,label,type,required,extra])=>{const l=document.createElement('label');l.textContent=label;const el=document.createElement(type==='select'?'select':type==='textarea'?'textarea':'input');el.name=name;el.required=!!required;if(el.tagName==='INPUT')el.type=type;if(typeof extra==='number')el.maxLength=extra;if(name==='numero_dependientes'){el.min='0';el.max='65535';el.step='1';el.placeholder='Ej. 0, 3, 10';}if(type==='select'){el.add(new Option(name==='usuario_id'?'Registro manual (sin usuario)':'Seleccione…',''));for(const [v,t] of extra)el.add(new Option(t,v));}if(['usuario_id','nombres','observacion'].includes(name))l.className='rw-full';l.append(el);p.append(l);});});
  const summary=document.createElement('pre');summary.className='rw-full';panels[3].prepend(summary);const senior=document.createElement('p');senior.className='rw-full';panels[2].append(senior);
  const el=n=>f.elements.namedItem(n), val=n=>el(n).value.trim(); const msg=t=>q('rwMessage').textContent=t||'';
+ let areas = new Map();
+ let catalogReady = false;
+ let catalogRequest;
+
+ function updateDependencias() {
+    const select = el('dependencia');
+    const previous = select.value;
+    const options = areas.get(val('area')) || [];
+    const placeholder = !val('area')
+        ? 'Selecciona un área primero'
+        : options.length ? 'Seleccione...' : 'Sin dependencias activas';
+
+    select.replaceChildren(new Option(placeholder, ''), ...options.map(name => new Option(name, name)));
+    select.value = options.includes(previous) ? previous : '';
+    select.disabled = !options.length;
+ }
+
+ async function loadAreas() {
+    catalogRequest?.abort();
+    const controller = new AbortController();
+    catalogRequest = controller;
+    catalogReady = false;
+    areas = new Map();
+    const select = el('area');
+    select.replaceChildren(new Option('Cargando áreas...', ''));
+    select.disabled = true;
+    updateDependencias();
+
+    try {
+        const catalog = await request(api + '/areas', {signal: controller.signal});
+        areas = new Map(catalog.map(area => [area.nombre, area.dependencias]));
+        select.replaceChildren(new Option('Seleccione...', ''), ...catalog.map(area => new Option(area.nombre, area.nombre)));
+        select.disabled = false;
+        catalogReady = true;
+    } catch (error) {
+        if (controller.signal.aborted) return;
+        select.replaceChildren(new Option('Catálogo no disponible', ''));
+        msg('No se pudo cargar el catálogo de áreas. ' + error.message);
+    }
+ }
+ el('area').addEventListener('change', updateDependencias);
  function conditional()
  {
     const codigo=val('tipo_vinculo')==='codigo_trabajo';
@@ -44,7 +85,7 @@ const init = () => {
         );
  }
  function showStep(i){step=i;conditional();panels.forEach((p,j)=>p.hidden=j!==i);q('rwNav').replaceChildren(...names.map((n,j)=>{const s=document.createElement('span');s.textContent=(j+1)+'. '+n;if(j===i)s.className='active';return s;}));q('rwBack').hidden=i===0;q('rwNext').hidden=i===3;q('rwSave').hidden=i!==3;if(i===3)summary.textContent=groups.slice(0,3).flat().filter(([n])=>!el(n).disabled&&val(n)).map(([n,l])=>l+': '+(el(n).tagName==='SELECT'?el(n).selectedOptions[0].textContent:val(n))).join('\n');}
- function valid(i){for(const e of panels[i].querySelectorAll('input,select,textarea'))if(!e.disabled&&!e.checkValidity()){showStep(i);e.reportValidity();return false;}return true;}
+ function valid(i){if(i===1&&!catalogReady){msg('Espera a que carguen las opciones. Si fallan, vuelve a abrir el formulario.');return false;}for(const e of panels[i].querySelectorAll('input,select,textarea'))if(!e.disabled&&!e.checkValidity()){showStep(i);e.reportValidity();return false;}return true;}
  async function request(url,opts={}){const headers={'Accept':'application/json',...opts.headers};const meta=document.querySelector('meta[name="csrf-token"]');const cookie=document.cookie.split('; ').find(x=>x.startsWith('XSRF-TOKEN='));if(meta?.content)headers['X-CSRF-TOKEN']=meta.content;else if(cookie)headers['X-XSRF-TOKEN']=decodeURIComponent(cookie.slice(11));const res=await fetch(url,{...opts,headers,credentials:'same-origin',cache:'no-store'});const data=await res.json().catch(()=>null);if(!res.ok||!data||res.redirected){const e=new Error(data?.errors?Object.values(data.errors).flat().join('\n'):res.status===419?'Sesión vencida. Recarga SAVIA PRZ.':res.status===403?'No tienes permiso para gestionar trabajadores.':`Error HTTP ${res.status}. Verifica la sesión y las rutas.`);e.fields=data?.errors||{};throw e;}return data;}
  async function loadUsers(){const select=el('usuario_id');select.disabled=true;try{users=await request('/rrhh/usuarios');if(!Array.isArray(users))throw Error('Formato de usuarios inesperado');select.replaceChildren(new Option('Registro manual (sin usuario)',''),...users.map(u=>new Option([u.nombre||u.name,u.apellido_paterno,u.apellido_materno].filter(Boolean).join(' '),String(u.id))));}catch(e){msg('No se pudo cargar usuarios. Puedes registrar manualmente. '+e.message);}finally{select.disabled=false;}}
  el('usuario_id').addEventListener('change', () => {
@@ -123,7 +164,7 @@ const init = () => {
         pre.textContent=[...groups[0].filter(x=>x[0]!=='usuario_id').map(([n,l])=>l+': '+(t[n]||'—')), 'Formación: '+(t.formacion||'—'),'Observación interna: '+(t.observacion||'—'),'','CONTRATOS',...(t.contratos||[]).map(c=>[c.tipo_contrato,c.cargo,c.area,date(c.fecha_inicio),date(c.fecha_termino),'Dependencia: ' + (t.dependencia || '—'),'Cargo del jefe inmediato: ' + (t.cargo_jefe_inmediato || '—'),'Personas a cargo: '+(c.numero_dependientes??'No informado')].filter(Boolean).join(' · ')),'','HISTORIAL LABORAL',...(t.historial_laboral||[]).map(h=>date(h.fecha_efectiva)+' · '+h.tipo_movimiento+' · '+(h.motivo||''))].join('\n');
         host.append(pre);}catch(e){msg(e.message);
         }}
- function openNew(){if(d.open)return;f.reset();f.hidden=false;q('rwList').hidden=true;q('rwTitle').textContent='Registrar trabajador';msg('');showStep(0);d.showModal();loadUsers();}
+ function openNew(){if(d.open)return;f.reset();f.hidden=false;q('rwList').hidden=true;q('rwTitle').textContent='Registrar trabajador';msg('');showStep(0);d.showModal();loadUsers();loadAreas();}
  original.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();openNew();},true);
  const listButton=document.createElement('button');listButton.type='button';listButton.className=original.className;listButton.textContent='Trabajadores en MySQL';listButton.addEventListener('click',()=>{if(!d.open)d.showModal();showList();});original.after(listButton);
 };

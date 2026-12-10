@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Models\RrhhArea;
 use App\Models\RrhhTrabajador;
 use App\Models\RrhhContrato;
 use App\Models\RrhhHistorialLaboral;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -329,6 +332,29 @@ class RrhhTrabajadorController extends Controller
 
         ]);
 
+        $area = isset($datos['area'])
+            ? RrhhArea::query()->where('activo', true)->where('nombre', $datos['area'])->first()
+            : null;
+
+        if (isset($datos['area']) && ! $area) {
+            throw ValidationException::withMessages(['area' => 'Selecciona un área de desempeño activa.']);
+        }
+
+        if (isset($datos['dependencia'])) {
+            $dependencia = $area?->dependencias()
+                ->where('activo', true)
+                ->where('nombre', $datos['dependencia'])
+                ->first();
+
+            if (! $dependencia) {
+                throw ValidationException::withMessages(['dependencia' => 'Selecciona una dependencia activa del área de desempeño.']);
+            }
+
+            $datos['dependencia'] = $dependencia->nombre;
+        }
+
+        $datos['area'] = $area?->nombre;
+
         // Los contratos indefinidos no tienen
         // una fecha de término contractual programada.
 
@@ -497,6 +523,23 @@ class RrhhTrabajadorController extends Controller
     |--------------------------------------------------------------------------
     */
 
+    public function areas(): JsonResponse
+    {
+        $this->autorizar();
+
+        $areas = RrhhArea::query()
+            ->where('activo', true)
+            ->orderBy('nombre')
+            ->with(['dependencias' => fn ($query) => $query->where('activo', true)->orderBy('nombre')])
+            ->get()
+            ->map(fn (RrhhArea $area): array => [
+                'nombre' => $area->nombre,
+                'dependencias' => $area->dependencias->pluck('nombre')->all(),
+            ]);
+
+        return response()->json($areas);
+    }
+
     public function store(Request $request)
     {
         $this->autorizar();
@@ -516,6 +559,8 @@ class RrhhTrabajadorController extends Controller
 
             $trabajador = RrhhTrabajador::create([
                 ...$datosTrabajador,
+                'dependencia' => $datosContrato['dependencia'] ?? null,
+                'cargo_jefe_inmediato' => $datosContrato['cargo_jefe_inmediato'] ?? null,
                 'activo' => true,
             ]);
 
@@ -523,7 +568,7 @@ class RrhhTrabajadorController extends Controller
 
             $contrato = $trabajador
                 ->contratos()
-                ->create($datosContrato);
+                ->create(Arr::except($datosContrato, ['dependencia', 'cargo_jefe_inmediato']));
 
             // 3. Registrar primer movimiento laboral.
 
@@ -547,8 +592,8 @@ class RrhhTrabajadorController extends Controller
                     'cargo' => $contrato->cargo,
                     'area' => $contrato->area,
                     'jefatura_directa' => $contrato->jefatura_directa,
-                    'dependencia' => $contrato->dependencia,
-                    'cargo_jefe_inmediato' => $contrato->cargo_jefe_inmediato,
+                    'dependencia' => $trabajador->dependencia,
+                    'cargo_jefe_inmediato' => $trabajador->cargo_jefe_inmediato,
                     'fecha_inicio' => $contrato->fecha_inicio?->toDateString(),
                 ],
 
