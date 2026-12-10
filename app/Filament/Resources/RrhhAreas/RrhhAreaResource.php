@@ -4,12 +4,14 @@ namespace App\Filament\Resources\RrhhAreas;
 
 use App\Filament\Resources\RrhhAreas\Pages\ManageRrhhAreas;
 use App\Models\RrhhArea;
+use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -40,7 +42,11 @@ class RrhhAreaResource extends Resource
                 ->columns(2)
                 ->columnSpanFull()
                 ->defaultItems(0)
-                ->deletable(false)
+                ->deleteAction(fn (Action $action): Action => $action
+                    ->label('Quitar fila')
+                    ->icon(Heroicon::XMark)
+                    ->visible(fn (array $arguments): bool => isset($arguments['item'])
+                        && ! str_starts_with((string) $arguments['item'], 'record-')))
                 ->reorderable(false)
                 ->addActionLabel('Agregar dependencia'),
         ]);
@@ -55,7 +61,16 @@ class RrhhAreaResource extends Resource
                 IconColumn::make('activo')->boolean(),
             ])
             ->defaultSort('nombre')
-            ->recordActions([EditAction::make()->databaseTransaction()]);
+            ->recordActions([
+                EditAction::make()
+                    ->modalSubmitAction(fn (Action $action): Action => $action
+                        ->label('Guardar cambios')
+                        ->color('success')
+                        ->extraAttributes([
+                            'style' => 'background-color: #157347 !important; color: white !important;',
+                        ]))
+                    ->databaseTransaction(),
+            ]);
     }
 
     public static function getPages(): array
