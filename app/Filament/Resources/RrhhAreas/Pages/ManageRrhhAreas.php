@@ -20,8 +20,11 @@ class ManageRrhhAreas extends ManageRecords
         return [
             Action::make('agregarDependencia')
                 ->label('Agregar dependencia')
+                ->extraAttributes(['class' => 'btn-verde-pdf'])
                 ->modalHeading('Agregar dependencia')
                 ->modalSubmitActionLabel('Guardar dependencia')
+                ->modalSubmitAction(fn (Action $action): Action => $action
+                    ->extraAttributes(['class' => 'btn-verde-pdf']))
                 ->successNotificationTitle('Dependencia registrada en el área')
                 ->schema([
                     Select::make('area_id')
