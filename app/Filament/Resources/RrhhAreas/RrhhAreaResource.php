@@ -6,9 +6,13 @@ use App\Filament\Resources\RrhhAreas\Pages\ManageRrhhAreas;
 use App\Models\RrhhArea;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Infolists\Components\IconEntry;
+use Filament\Infolists\Components\RepeatableEntry;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -62,7 +66,22 @@ class RrhhAreaResource extends Resource
             ])
             ->defaultSort('nombre')
             ->recordActions([
+                ViewAction::make()
+                    ->label('Ver')
+                    ->modalHeading(fn (RrhhArea $record): string => $record->nombre)
+                    ->schema([
+                        IconEntry::make('activo')->label('Área activa')->boolean(),
+                        RepeatableEntry::make('dependencias')
+                            ->placeholder('Sin dependencias registradas')
+                            ->schema([
+                                TextEntry::make('nombre'),
+                                IconEntry::make('activo')->label('Dependencia activa')->boolean(),
+                            ])
+                            ->columns(2),
+                    ]),
                 EditAction::make()
+                    ->label('Editar')
+                    ->color('success')
                     ->modalSubmitAction(fn (Action $action): Action => $action
                         ->label('Guardar cambios')
                         ->color('success')
@@ -70,6 +89,25 @@ class RrhhAreaResource extends Resource
                             'style' => 'background-color: #157347 !important; color: white !important;',
                         ]))
                     ->databaseTransaction(),
+                Action::make('cambiarEstado')
+                    ->authorize(fn (RrhhArea $record): bool => static::canEdit($record))
+                    ->label(fn (RrhhArea $record): string => $record->activo ? 'Eliminar' : 'Activar')
+                    ->icon(fn (RrhhArea $record): Heroicon => $record->activo ? Heroicon::OutlinedTrash : Heroicon::OutlinedCheckCircle)
+                    ->color(fn (RrhhArea $record): string => $record->activo ? 'danger' : 'success')
+                    ->requiresConfirmation()
+                    ->modalIcon(Heroicon::OutlinedExclamationTriangle)
+                    ->modalIconColor('danger')
+                    ->modalHeading(fn (RrhhArea $record): string => $record->activo ? '¿Desactivar área?' : '¿Activar área?')
+                    ->modalDescription(fn (RrhhArea $record): string => $record->activo
+                        ? "El área {$record->nombre} dejará de estar disponible al registrar trabajadores. Se conservarán sus dependencias y las fichas existentes."
+                        : "El área {$record->nombre} volverá a estar disponible al registrar trabajadores.")
+                    ->modalSubmitActionLabel(fn (RrhhArea $record): string => $record->activo ? 'Sí, desactivar' : 'Sí, activar')
+                    ->modalCancelActionLabel('Cancelar')
+                    ->successNotificationTitle(fn (RrhhArea $record): string => $record->activo ? 'Área activada correctamente' : 'Área desactivada correctamente')
+                    ->action(function (RrhhArea $record, Action $action): void {
+                        $record->update(['activo' => ! $record->activo]);
+                        $action->success();
+                    }),
             ]);
     }
 
