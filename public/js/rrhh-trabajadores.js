@@ -6,6 +6,16 @@ const init = () => {
  const api='/rrhh/trabajadores';
  const style=document.createElement('style');
  style.textContent=`#rrhhServerDialog{width:min(850px,94vw);max-height:90vh;border:1px solid #cbd9e8;border-radius:16px;padding:24px;color:#18334e;background:white;box-shadow:0 20px 70px #0004}#rrhhServerDialog::backdrop{background:#142b46a0}#rrhhServerDialog [hidden]{display:none!important}#rrhhServerDialog .rw-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}#rrhhServerDialog label{display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:13px}#rrhhServerDialog input,#rrhhServerDialog select,#rrhhServerDialog textarea{width:100%;box-sizing:border-box;padding:10px;border:1px solid #c5d5e8;border-radius:8px;background:white;color:#18334e}#rrhhServerDialog .rw-full{grid-column:1/-1}#rrhhServerDialog button{padding:10px 15px;border:1px solid #c5d5e8;border-radius:8px;background:#f1f6fc;color:#18334e;cursor:pointer}#rrhhServerDialog button.rw-primary{background:#176b45;color:white;border-color:#176b45}#rrhhServerDialog button:disabled{opacity:.5;cursor:default}#rrhhServerDialog .rw-nav{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}#rrhhServerDialog .rw-nav span{flex:1;padding:9px;background:#edf3fa;border-radius:8px;text-align:center;font-size:13px}#rrhhServerDialog .rw-nav .active{background:#155a98;color:white}#rrhhServerDialog .rw-footer{display:flex;gap:8px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap}#rrhhServerDialog .rw-error{color:#a12626;white-space:pre-wrap}#rrhhServerDialog .rw-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid #dce5ee}#rrhhServerDialog pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}#rrhhServerDialog h2{margin:0 0 8px}#rrhhServerDialog .rw-organizacion>label{grid-column:auto;min-width:0;width:100%;box-sizing:border-box}@media(max-width:600px){#rrhhServerDialog .rw-grid{grid-template-columns:1fr}}`;
+ style.textContent += `
+ #rrhhServerDialog .rw-summary{display:grid;gap:12px}
+ #rrhhServerDialog .rw-summary-card{min-width:0;border:1px solid #dce5ee;border-radius:12px;background:#f8fbff;padding:14px 16px}
+ #rrhhServerDialog .rw-summary-card h3{margin:0 0 10px;font-size:15px;color:#155a98}
+ #rrhhServerDialog .rw-summary-card dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 16px;margin:0}
+ #rrhhServerDialog .rw-summary-card dt{font-size:12px;font-weight:600;color:#435d75}
+ #rrhhServerDialog .rw-summary-card dd{margin:3px 0 0;font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+ @media(max-width:720px){#rrhhServerDialog .rw-summary-card dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
+ @media(max-width:440px){#rrhhServerDialog .rw-summary-card dl{grid-template-columns:minmax(0,1fr)}}
+`;
  document.head.append(style);
  const d=document.createElement('dialog');d.id='rrhhServerDialog';
  d.innerHTML=`<h2 id="rwTitle">Registrar trabajador</h2><div id="rwMessage" role="status" aria-live="polite" class="rw-error"></div><form id="rwForm" novalidate><div class="rw-nav" id="rwNav"></div><div id="rwFields"></div><div class="rw-footer"><button type="button" id="rwCancel">Cancelar</button><button type="button" id="rwBack">Anterior</button><button type="button" id="rwNext" class="rw-primary">Siguiente</button><button type="submit" id="rwSave" class="rw-primary" hidden>Guardar ficha</button></div></form><section id="rwList" hidden></section>`;
@@ -17,7 +27,7 @@ const init = () => {
  [['observacion','Observación interna (no se exporta)','textarea',false,1000]]];
  const names=['Datos personales','Organización','Contrato','Confirmación']; const panels=[];
  groups.forEach((group,i)=>{const p=document.createElement('section');p.className='rw-grid';if(i===1)p.classList.add('rw-organizacion');p.hidden=i!==0;panels.push(p);q('rwFields').append(p);group.forEach(([name,label,type,required,extra])=>{const l=document.createElement('label');l.textContent=label;const el=document.createElement(type==='select'?'select':type==='textarea'?'textarea':'input');el.name=name;el.required=!!required;if(el.tagName==='INPUT')el.type=type;if(typeof extra==='number')el.maxLength=extra;if(name==='numero_dependientes'){el.min='0';el.max='65535';el.step='1';el.placeholder='Ej. 0, 3, 10';}if(type==='select'){el.add(new Option(name==='usuario_id'?'Registro manual (sin usuario)':'Seleccione…',''));for(const [v,t] of extra)el.add(new Option(t,v));}if(['usuario_id','nombres','observacion'].includes(name))l.className='rw-full';l.append(el);p.append(l);});});
- const summary=document.createElement('pre');summary.className='rw-full';panels[3].prepend(summary);const senior=document.createElement('p');senior.className='rw-full';panels[2].append(senior);
+ const summary=document.createElement('div');summary.className='rw-full rw-summary';panels[3].prepend(summary);const senior=document.createElement('p');senior.className='rw-full';panels[2].append(senior);
  const el=n=>f.elements.namedItem(n), val=n=>el(n).value.trim(); const msg=t=>q('rwMessage').textContent=t||'';
  let areas = new Map();
  let catalogReady = false;
@@ -84,7 +94,37 @@ const init = () => {
             val('fecha_desvinculacion')
         );
  }
- function showStep(i){step=i;conditional();panels.forEach((p,j)=>p.hidden=j!==i);q('rwNav').replaceChildren(...names.map((n,j)=>{const s=document.createElement('span');s.textContent=(j+1)+'. '+n;if(j===i)s.className='active';return s;}));q('rwBack').hidden=i===0;q('rwNext').hidden=i===3;q('rwSave').hidden=i!==3;if(i===3)summary.textContent=groups.slice(0,3).flat().filter(([n])=>!el(n).disabled&&val(n)).map(([n,l])=>l+': '+(el(n).tagName==='SELECT'?el(n).selectedOptions[0].textContent:val(n))).join('\n');}
+
+ function renderSummary() {
+    const sections = groups.slice(0, 3).map((group, index) => {
+        const card = document.createElement('section');
+        card.className = 'rw-summary-card';
+        const heading = document.createElement('h3');
+        heading.textContent = names[index];
+        const list = document.createElement('dl');
+
+        for (const [name, label] of group) {
+            const field = el(name);
+            const value = val(name);
+            if (field.disabled || !value) continue;
+
+            const item = document.createElement('div');
+            const term = document.createElement('dt');
+            term.textContent = label;
+            const detail = document.createElement('dd');
+            detail.textContent = field.selectedOptions?.[0]?.textContent ?? value;
+            item.append(term, detail);
+            list.append(item);
+        }
+
+        if (!list.childElementCount) return null;
+        card.append(heading, list);
+        return card;
+    });
+
+    summary.replaceChildren(...sections.filter(Boolean));
+ }
+ function showStep(i){step=i;conditional();panels.forEach((p,j)=>p.hidden=j!==i);q('rwNav').replaceChildren(...names.map((n,j)=>{const s=document.createElement('span');s.textContent=(j+1)+'. '+n;if(j===i)s.className='active';return s;}));q('rwBack').hidden=i===0;q('rwNext').hidden=i===3;q('rwSave').hidden=i!==3;if(i===3)renderSummary();}
  function valid(i){if(i===1&&!catalogReady){msg('Espera a que carguen las opciones. Si fallan, vuelve a abrir el formulario.');return false;}for(const e of panels[i].querySelectorAll('input,select,textarea'))if(!e.disabled&&!e.checkValidity()){showStep(i);e.reportValidity();return false;}return true;}
  async function request(url,opts={}){const headers={'Accept':'application/json',...opts.headers};const meta=document.querySelector('meta[name="csrf-token"]');const cookie=document.cookie.split('; ').find(x=>x.startsWith('XSRF-TOKEN='));if(meta?.content)headers['X-CSRF-TOKEN']=meta.content;else if(cookie)headers['X-XSRF-TOKEN']=decodeURIComponent(cookie.slice(11));const res=await fetch(url,{...opts,headers,credentials:'same-origin',cache:'no-store'});const data=await res.json().catch(()=>null);if(!res.ok||!data||res.redirected){const e=new Error(data?.errors?Object.values(data.errors).flat().join('\n'):res.status===419?'Sesión vencida. Recarga SAVIA PRZ.':res.status===403?'No tienes permiso para gestionar trabajadores.':`Error HTTP ${res.status}. Verifica la sesión y las rutas.`);e.fields=data?.errors||{};throw e;}return data;}
  async function loadUsers(){const select=el('usuario_id');select.disabled=true;try{users=await request('/rrhh/usuarios');if(!Array.isArray(users))throw Error('Formato de usuarios inesperado');select.replaceChildren(new Option('Registro manual (sin usuario)',''),...users.map(u=>new Option([u.nombre||u.name,u.apellido_paterno,u.apellido_materno].filter(Boolean).join(' '),String(u.id))));}catch(e){msg('No se pudo cargar usuarios. Puedes registrar manualmente. '+e.message);}finally{select.disabled=false;}}
