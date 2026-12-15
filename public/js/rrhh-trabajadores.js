@@ -16,6 +16,26 @@ const init = () => {
  @media(max-width:720px){#rrhhServerDialog .rw-summary-card dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
  @media(max-width:440px){#rrhhServerDialog .rw-summary-card dl{grid-template-columns:minmax(0,1fr)}}
 `;
+ style.textContent += `
+ #rrhhServerDialog .rw-results-toolbar{display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+ #rrhhServerDialog .rw-results-body{display:grid;gap:12px}
+ #rrhhServerDialog .rw-result-success,#rrhhServerDialog .rw-worker-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+ #rrhhServerDialog .rw-result-success{padding:15px 16px;border:1px solid #b5dac6;border-radius:12px;background:#ecf8f1;color:#135336}
+ #rrhhServerDialog .rw-result-success small,#rrhhServerDialog .rw-worker-row small{display:block;margin-top:4px;font-size:13px}
+ #rrhhServerDialog .rw-result-list{border:1px solid #dce5ee;border-radius:12px;overflow:hidden}
+ #rrhhServerDialog .rw-result-list h3{margin:0;padding:12px 16px;background:#eef4fa;font-size:15px}
+ #rrhhServerDialog .rw-worker-row{padding:12px 16px;border-top:1px solid #e4edf5}
+ #rrhhServerDialog .rw-worker-row small,#rrhhServerDialog .rw-result-note,#rrhhServerDialog .rw-history-entry small{color:#435d75}
+ #rrhhServerDialog .rw-result-note{padding:0 16px}
+ #rrhhServerDialog .rw-result-list>button{margin:0 16px 12px}
+ #rrhhServerDialog .rw-result-pagination{margin:0}
+ #rrhhServerDialog .rw-result-pagination span{margin-right:auto;font-size:13px}
+ #rrhhServerDialog .rw-worker-identity{border-radius:12px;background:#173b58;color:white;padding:15px 16px;overflow-wrap:anywhere}
+ #rrhhServerDialog .rw-worker-identity h3{margin:4px 0;font-size:22px}
+ #rrhhServerDialog .rw-worker-identity small,#rrhhServerDialog .rw-worker-identity span{color:#dfebf5;font-size:13px}
+ #rrhhServerDialog .rw-history-entry{display:grid;gap:4px;padding:8px 0;border-top:1px solid #dce5ee}
+ #rrhhServerDialog .rw-history-entry p{margin:0;overflow-wrap:anywhere}
+`;
  document.head.append(style);
  const d=document.createElement('dialog');d.id='rrhhServerDialog';
  d.innerHTML=`<h2 id="rwTitle">Registrar trabajador</h2><div id="rwMessage" role="status" aria-live="polite" class="rw-error"></div><form id="rwForm" novalidate><div class="rw-nav" id="rwNav"></div><div id="rwFields"></div><div class="rw-footer"><button type="button" id="rwCancel">Cancelar</button><button type="button" id="rwBack">Anterior</button><button type="button" id="rwNext" class="rw-primary">Siguiente</button><button type="submit" id="rwSave" class="rw-primary" hidden>Guardar ficha</button></div></form><section id="rwList" hidden></section>`;
@@ -192,18 +212,140 @@ const init = () => {
 
 });
  f.addEventListener('input',conditional);f.addEventListener('change',conditional);q('rwBack').onclick=()=>showStep(step-1);q('rwNext').onclick=()=>{msg('');if(valid(step))showStep(step+1);};q('rwCancel').onclick=()=>{if(!busy)d.close();};d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
- f.addEventListener('submit',async e=>{e.preventDefault();if(busy||step!==3)return;conditional();for(let i=0;i<4;i++)if(!valid(i))return;const payload={};for(const [n,v] of new FormData(f))payload[n]=v.trim()||null;if(payload.tipo_vinculo==='honorarios')payload.tipo_contrato='honorarios';delete payload.tipo_vinculo;payload.usuario_id=payload.usuario_id?Number(payload.usuario_id):null;payload.numero_dependientes=payload.numero_dependientes===null?null:Number(payload.numero_dependientes);busy=true;q('rwSave').disabled=q('rwCancel').disabled=q('rwBack').disabled=true;msg('Guardando en MySQL…');try{const data=await request(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});if(!data.trabajador?.id)throw Error('Respuesta sin identificador. Revisa el listado antes de repetir.');f.hidden=true;await showList(1,'Trabajador guardado correctamente. ID: '+data.trabajador.id);}catch(err){const field=Object.keys(err.fields||{})[0];const i=groups.findIndex(g=>g.some(x=>x[0]===field));if(i>=0)showStep(i);msg(err.message);}finally{busy=false;q('rwSave').disabled=q('rwCancel').disabled=q('rwBack').disabled=false;}});
+ f.addEventListener('submit',async e=>{e.preventDefault();if(busy||step!==3)return;conditional();for(let i=0;i<4;i++)if(!valid(i))return;const payload={};for(const [n,v] of new FormData(f))payload[n]=v.trim()||null;if(payload.tipo_vinculo==='honorarios')payload.tipo_contrato='honorarios';delete payload.tipo_vinculo;payload.usuario_id=payload.usuario_id?Number(payload.usuario_id):null;payload.numero_dependientes=payload.numero_dependientes===null?null:Number(payload.numero_dependientes);busy=true;q('rwSave').disabled=q('rwCancel').disabled=q('rwBack').disabled=true;msg('Guardando en MySQL…');try{const data=await request(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});if(!data.trabajador?.id)throw Error('Respuesta sin identificador. Revisa el listado antes de repetir.');f.hidden=true;await showList(1,data.trabajador.id);}catch(err){const field=Object.keys(err.fields||{})[0];const i=groups.findIndex(g=>g.some(x=>x[0]===field));if(i>=0)showStep(i);msg(err.message);}finally{busy=false;q('rwSave').disabled=q('rwCancel').disabled=q('rwBack').disabled=false;}});
  function button(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;return b;}
- async function showList(page=1,notice=''){listPage=page;f.hidden=true;const host=q('rwList');host.hidden=false;q('rwTitle').textContent='Trabajadores registrados en MySQL';msg(notice);host.replaceChildren(button('Cerrar',()=>d.close()));const body=document.createElement('div');host.append(body);try{const data=await request(api+'?page='+page);if(!Array.isArray(data.data))throw Error('Formato de listado inesperado');if(!data.data.length)body.textContent='No hay trabajadores registrados en MySQL.';for(const t of data.data){const row=document.createElement('div');row.className='rw-row';const text=document.createElement('span');text.textContent=[t.nombres,t.apellido_paterno,t.apellido_materno].filter(Boolean).join(' ')+' · '+t.rut;row.append(text,button('Ver ficha',()=>showDetail(t.id)));body.append(row);}if(data.current_page>1)host.append(button('Anterior',()=>showList(page-1)));if(data.current_page<data.last_page)host.append(button('Siguiente',()=>showList(page+1)));}catch(e){msg((notice?notice+'\n':'')+e.message);}}
- async function showDetail(id){
-    const host=q('rwList');
-    host.replaceChildren(button('Volver al listado',()=>showList(listPage)),button('Cerrar',()=>d.close()));
+ function resultElement(tag, className, value) {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (value !== undefined) element.textContent = value;
+    return element;
+ }
+
+ function workerName(worker) {
+    return [worker.nombres, worker.apellido_paterno, worker.apellido_materno].filter(Boolean).join(' ');
+ }
+
+ function resultSection(title, fields) {
+    const section = resultElement('section', 'rw-summary-card');
+    const list = resultElement('dl');
+    for (const [label, value] of fields) {
+        const item = resultElement('div');
+        item.append(resultElement('dt', '', label), resultElement('dd', '', value ?? '—'));
+        list.append(item);
+    }
+    section.append(resultElement('h3', '', title), list);
+    return section;
+ }
+
+ function resultView(title, back) {
+    const host = q('rwList');
+    f.hidden = true;
+    host.hidden = false;
+    q('rwTitle').textContent = title;
     msg('');
-    try{
-        const {trabajador:t}=await request(api+'/'+encodeURIComponent(id));q('rwTitle').textContent='Ficha registrada · '+id;const pre=document.createElement('pre');const date=v=>v?String(v).slice(0,10):'—';
-        pre.textContent=[...groups[0].filter(x=>x[0]!=='usuario_id').map(([n,l])=>l+': '+(t[n]||'—')), 'Formación: '+(t.formacion||'—'),'Observación interna: '+(t.observacion||'—'),'','CONTRATOS',...(t.contratos||[]).map(c=>[c.tipo_contrato,c.cargo,c.area,date(c.fecha_inicio),date(c.fecha_termino),'Dependencia: ' + (t.dependencia || '—'),'Cargo del jefe inmediato: ' + (t.cargo_jefe_inmediato || '—'),'Personas a cargo: '+(c.numero_dependientes??'No informado')].filter(Boolean).join(' · ')),'','HISTORIAL LABORAL',...(t.historial_laboral||[]).map(h=>date(h.fecha_efectiva)+' · '+h.tipo_movimiento+' · '+(h.motivo||''))].join('\n');
-        host.append(pre);}catch(e){msg(e.message);
-        }}
+    const toolbar = resultElement('div', 'rw-results-toolbar');
+    if (back) toolbar.append(button('Volver al listado', back));
+    toolbar.append(button('Cerrar', () => d.close()));
+    const body = resultElement('div', 'rw-results-body');
+    host.replaceChildren(toolbar, body);
+    return body;
+ }
+
+ async function showList(page = 1, savedId = null) {
+    listPage = page;
+    const body = resultView('Trabajadores registrados');
+    if (savedId) {
+        const success = resultElement('div', 'rw-result-success');
+        success.setAttribute('role', 'status');
+        const copy = resultElement('div');
+        copy.append(resultElement('strong', '', 'Trabajador guardado correctamente'),
+            resultElement('small', '', 'Ficha #' + savedId));
+        const open = button('Ver ficha guardada', () => showDetail(savedId));
+        open.className = 'rw-primary';
+        success.append(copy, open);
+        body.append(success);
+    }
+    const list = resultElement('section', 'rw-result-list');
+    list.append(resultElement('h3', '', 'Listado de trabajadores'));
+    const loading = resultElement('p', 'rw-result-note', 'Cargando trabajadores…');
+    loading.setAttribute('role', 'status');
+    list.append(loading);
+    body.append(list);
+
+    try {
+        const data = await request(api + '?page=' + page);
+        if (!Array.isArray(data.data)) throw Error('Formato de listado inesperado');
+        loading.remove();
+        if (!data.data.length) list.append(resultElement('p', 'rw-result-note', 'No hay trabajadores registrados.'));
+        for (const worker of data.data) {
+            const row = resultElement('div', 'rw-worker-row');
+            const name = resultElement('div');
+            name.append(resultElement('strong', '', workerName(worker)),
+                resultElement('small', '', 'RUT ' + worker.rut));
+            row.append(name, button('Ver ficha', () => showDetail(worker.id)));
+            list.append(row);
+        }
+
+        if (data.last_page > 1) {
+            const pagination = resultElement('div', 'rw-results-toolbar rw-result-pagination');
+            pagination.append(resultElement('span', '', 'Página ' + data.current_page + ' de ' + data.last_page));
+            if (data.current_page > 1) pagination.append(button('Anterior', () => showList(page - 1)));
+            if (data.current_page < data.last_page) pagination.append(button('Siguiente', () => showList(page + 1)));
+            body.append(pagination);
+        }
+    } catch (error) {
+        loading.textContent = error.message;
+        list.append(button('Reintentar', () => showList(page, savedId)));
+    }
+ }
+
+ async function showDetail(id) {
+    const body = resultView('Ficha del trabajador', () => showList(listPage));
+    const loading = resultElement('p', 'rw-result-note', 'Cargando ficha…');
+    loading.setAttribute('role', 'status');
+    body.append(loading);
+    const date = value => value ? String(value).slice(0, 10).split('-').reverse().join('-') : null;
+    const readable = value => value ? value.replaceAll('_', ' ').replace(/^./, letter => letter.toUpperCase()) : null;
+    try {
+        const {trabajador: worker} = await request(api + '/' + encodeURIComponent(id));
+        const identity = resultElement('header', 'rw-worker-identity');
+        identity.append(resultElement('small', '', 'Ficha #' + id),
+            resultElement('h3', '', workerName(worker)), resultElement('span', '', 'RUT ' + worker.rut));
+
+        const personal = resultSection('Datos personales', [
+            ['Fecha de nacimiento', date(worker.fecha_nacimiento)], ['Correo institucional', worker.email],
+            ['Teléfono institucional', worker.telefono], ['Formación', worker.formacion],
+        ]);
+        const organization = resultSection('Organización', [
+            ['Dependencia', worker.dependencia], ['Cargo del jefe inmediato', worker.cargo_jefe_inmediato],
+        ]);
+        const contracts = (worker.contratos || []).map((contract, index, records) => resultSection(
+            records.length === 1 ? 'Contrato' : 'Contrato ' + (index + 1),
+            [
+                ['Tipo de contrato', readable(contract.tipo_contrato)], ['Cargo', contract.cargo],
+                ['Área de desempeño', contract.area], ['Inicio contractual', date(contract.fecha_inicio)],
+                ['Término contractual', date(contract.fecha_termino)], ['Personas a cargo', contract.numero_dependientes],
+            ],
+        ));
+        const history = resultElement('section', 'rw-summary-card');
+        history.append(resultElement('h3', '', 'Historial laboral'));
+        for (const movement of worker.historial_laboral || []) {
+            const entry = resultElement('div', 'rw-history-entry');
+            entry.append(resultElement('small', '', date(movement.fecha_efectiva)),
+                resultElement('strong', '', readable(movement.tipo_movimiento)));
+            if (movement.motivo) entry.append(resultElement('p', '', movement.motivo));
+            history.append(entry);
+        }
+        if (history.childElementCount === 1) history.append(resultElement('p', 'rw-result-note', 'Sin movimientos registrados.'));
+        body.replaceChildren(identity, personal, organization,
+            ...(contracts.length ? contracts : [resultSection('Contratos', [['Estado', 'Sin contratos registrados']])]),
+            history);
+        if (worker.observacion) body.append(resultSection('Observación interna', [['Nota de RRHH', worker.observacion]]));
+    } catch (error) {
+        loading.textContent = error.message;
+        body.append(button('Reintentar', () => showDetail(id)));
+    }
+ }
  function openNew(){if(d.open)return;f.reset();f.hidden=false;q('rwList').hidden=true;q('rwTitle').textContent='Registrar trabajador';msg('');showStep(0);d.showModal();loadUsers();loadAreas();}
  original.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();openNew();},true);
  const listButton=document.createElement('button');listButton.type='button';listButton.className=original.className;listButton.textContent='Trabajadores en MySQL';listButton.addEventListener('click',()=>{if(!d.open)d.showModal();showList();});original.after(listButton);
