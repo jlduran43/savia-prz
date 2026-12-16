@@ -942,15 +942,23 @@ function przERPSelect(id){
  const profiles = directoryUsesRegistered() ? directoryRegisteredProfiles : directoryProfiles;
  const p=profiles.find(x=>x.id===id);if(!p)return;
  przERPSelectedId=id;przERPSelectedCardUpdate();
+ const situacion=({normal:'En funciones',vacaciones:'Vacaciones',permiso:'Permiso',licencia:'Licencia (sin detalle)',otra:'Otra situación'})[p.situacionAdministrativa]||'No informada';
  if (p.registered) {
   const inspector = document.getElementById('przERPInspector');
-  inspector.innerHTML = `<div class="przInspectorHead">${przAvatarMarkup(p,'przInspectorAvatar')}<h3>${safe(przName(p))}</h3><div class="przInspectorRole">${safe(p.cargo || 'Cargo por completar')}</div><div class="przInspectorTags">${przTypeChips(p)}</div></div><div class="przInspectorBody"><section class="przInspectorSection"><h4 class="przInspectorTitle">Datos institucionales</h4>${[['Área',p.area],['Dependencia',p.dependencia],['Profesión o formación',p.formacion],['Jefatura directa',p.jefaturaDirecta],['Jornada',p.jornadaContractual]].map(([label,value])=>`<div class="przInspectorRow"><span>${label}</span><strong>${safe(value || '—')}</strong></div>`).join('')}<button type="button" class="przExecSmallLink">Ver ficha registrada →</button></section></div>`;
+  inspector.innerHTML = `<div class="przInspectorHead">${przAvatarMarkup(p,'przInspectorAvatar')}<h3>${safe(przName(p))}</h3><div class="przInspectorRole">${safe(p.cargo || 'Cargo por completar')}</div><div class="przInspectorTags">${przTypeChips(p)}</div></div><div class="przInspectorBody"><section class="przInspectorSection"><h4 class="przInspectorTitle">Datos institucionales</h4>${[
+   ['Área', p.area],
+   ['Profesión', p.formacion],
+   ['Jefatura directa', p.jefaturaDirecta],
+   ['Jornada', p.jornadaContractual],
+   ['Inicio', p.inicio ? przExecDisplayDate(p.inicio) : null],
+   ['Término', p.termino ? przExecDisplayDate(p.termino) : p.tipoContrato === 'indefinido' ? 'Indefinido' : null],
+   ['Situación actual', situacion],
+  ].map(([label,value])=>`<div class="przInspectorRow"><span>${label}</span><strong>${safe(value || '—')}</strong></div>`).join('')}<button type="button" class="przExecSmallLink">Ver ficha registrada →</button></section></div>`;
   inspector.querySelector('button').onclick = () => directoryOpenProfile(id);
   return;
  }
  const esc=safe,docCount=(p.documentos||[]).length,dates=przExecContractDates(p);
  const status=przExecContractStatus(p);
- const situacion=({normal:'En funciones',vacaciones:'Vacaciones',permiso:'Permiso',licencia:'Licencia (sin detalle)',otra:'Otra situación'})[p.situacionAdministrativa]||'No informada';
  const info=(title,val)=>`<div class="przInspectorRow"><span>${esc(title)}</span><strong>${esc(String(val||'Por completar'))}</strong></div>`;
  const lastCheck=p.fechaVerificacion?przExecDisplayDate(p.fechaVerificacion):'Pendiente';
  const formacion=p.formacion||'Por completar';
@@ -8510,4 +8518,4 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
 </script>
 
-<script src="/js/rrhh-trabajadores.js?v=7"></script>
+<script src="/js/rrhh-trabajadores.js?v=8"></script>

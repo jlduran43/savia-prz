@@ -442,7 +442,7 @@ class RrhhTrabajadorController extends Controller
             ->select(['id', 'usuario_id', 'rut', 'nombres', 'apellido_paterno', 'apellido_materno', 'fecha_ingreso', 'formacion', 'dependencia', 'activo'])
             ->with(['ultimoContrato' => fn ($query) => $query->select($query->qualifyColumns([
                 'id', 'trabajador_id', 'tipo_contrato', 'area', 'cargo', 'jefatura_directa',
-                'jornada_contractual', 'estado_vinculo', 'fecha_inicio', 'fecha_termino',
+                'jornada_contractual', 'estado_vinculo', 'situacion_administrativa', 'fecha_inicio', 'fecha_termino',
             ]))])
             ->withCount(['contratos', 'documentos']);
 
