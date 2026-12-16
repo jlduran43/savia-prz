@@ -126,6 +126,7 @@ class RrhhTrabajadorController extends Controller
                 'required',
                 'string',
                 'max:15',
+                'regex:/^[1-9][0-9]{5,7}[0-9K]$/',
                 $uniqueRut,
             ],
 
@@ -185,6 +186,7 @@ class RrhhTrabajadorController extends Controller
 
         ], [
             'rut.required' => 'Debes ingresar el RUT.',
+            'rut.regex' => 'Ingresa el RUT completo, incluido el dígito verificador. Ejemplo: 12.345.678-5.',
             'rut.unique' => 'Ya existe un trabajador con este RUT.',
             'nombres.required' => 'Debes ingresar los nombres.',
             'apellido_paterno.required' => 'Debes ingresar el primer apellido.',
@@ -195,7 +197,7 @@ class RrhhTrabajadorController extends Controller
         if (!$this->rutValido($datos['rut'])) {
 
             throw ValidationException::withMessages([
-                'rut' => 'El RUT ingresado no es válido.',
+                'rut' => 'El dígito verificador no coincide con el número del RUT. Revisa los números y el último carácter.',
             ]);
         }
 
@@ -437,7 +439,12 @@ class RrhhTrabajadorController extends Controller
         );
 
         $query = RrhhTrabajador::query()
-            ->withCount('contratos');
+            ->select(['id', 'usuario_id', 'rut', 'nombres', 'apellido_paterno', 'apellido_materno', 'fecha_ingreso', 'formacion', 'dependencia', 'activo'])
+            ->with(['ultimoContrato' => fn ($query) => $query->select($query->qualifyColumns([
+                'id', 'trabajador_id', 'tipo_contrato', 'area', 'cargo', 'jefatura_directa',
+                'jornada_contractual', 'estado_vinculo', 'fecha_inicio', 'fecha_termino',
+            ]))])
+            ->withCount(['contratos', 'documentos']);
 
         if ($buscar !== '') {
 
@@ -474,16 +481,8 @@ class RrhhTrabajadorController extends Controller
             ->orderBy('apellido_paterno')
             ->orderBy('apellido_materno')
             ->orderBy('nombres')
-            ->paginate(50, [
-                'id',
-                'usuario_id',
-                'rut',
-                'nombres',
-                'apellido_paterno',
-                'apellido_materno',
-                'fecha_ingreso',
-                'activo',
-            ]);
+            ->orderBy('id')
+            ->paginate(50);
 
         return response()->json($trabajadores);
     }
@@ -500,7 +499,7 @@ class RrhhTrabajadorController extends Controller
 
         $trabajador = RrhhTrabajador::with([
 
-            'usuario:id,nombre,email',
+            'usuario:id,name,email',
 
             'contratos' => fn($query) =>
             $query->orderByDesc('fecha_inicio')

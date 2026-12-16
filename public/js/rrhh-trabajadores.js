@@ -212,7 +212,7 @@ const init = () => {
 
 });
  f.addEventListener('input',conditional);f.addEventListener('change',conditional);q('rwBack').onclick=()=>showStep(step-1);q('rwNext').onclick=()=>{msg('');if(valid(step))showStep(step+1);};q('rwCancel').onclick=()=>{if(!busy)d.close();};d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
- f.addEventListener('submit',async e=>{e.preventDefault();if(busy||step!==3)return;conditional();for(let i=0;i<4;i++)if(!valid(i))return;const payload={};for(const [n,v] of new FormData(f))payload[n]=v.trim()||null;if(payload.tipo_vinculo==='honorarios')payload.tipo_contrato='honorarios';delete payload.tipo_vinculo;payload.usuario_id=payload.usuario_id?Number(payload.usuario_id):null;payload.numero_dependientes=payload.numero_dependientes===null?null:Number(payload.numero_dependientes);busy=true;q('rwSave').disabled=q('rwCancel').disabled=q('rwBack').disabled=true;msg('Guardando en MySQL…');try{const data=await request(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});if(!data.trabajador?.id)throw Error('Respuesta sin identificador. Revisa el listado antes de repetir.');f.hidden=true;await showList(1,data.trabajador.id);}catch(err){const field=Object.keys(err.fields||{})[0];const i=groups.findIndex(g=>g.some(x=>x[0]===field));if(i>=0)showStep(i);msg(err.message);}finally{busy=false;q('rwSave').disabled=q('rwCancel').disabled=q('rwBack').disabled=false;}});
+ f.addEventListener('submit',async e=>{e.preventDefault();if(busy||step!==3)return;conditional();for(let i=0;i<4;i++)if(!valid(i))return;const payload={};for(const [n,v] of new FormData(f))payload[n]=v.trim()||null;if(payload.tipo_vinculo==='honorarios')payload.tipo_contrato='honorarios';delete payload.tipo_vinculo;payload.usuario_id=payload.usuario_id?Number(payload.usuario_id):null;payload.numero_dependientes=payload.numero_dependientes===null?null:Number(payload.numero_dependientes);busy=true;q('rwSave').disabled=q('rwCancel').disabled=q('rwBack').disabled=true;msg('Guardando en MySQL…');try{const data=await request(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});if(!data.trabajador?.id)throw Error('Respuesta sin identificador. Revisa el listado antes de repetir.');f.hidden=true;document.dispatchEvent(new Event('rrhh:worker-saved'));await showList(1,data.trabajador.id);}catch(err){const field=Object.keys(err.fields||{})[0];const i=groups.findIndex(g=>g.some(x=>x[0]===field));if(i>=0)showStep(i);msg(err.message);}finally{busy=false;q('rwSave').disabled=q('rwCancel').disabled=q('rwBack').disabled=false;}});
  function button(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;return b;}
  function resultElement(tag, className, value) {
     const element = document.createElement(tag);
@@ -348,7 +348,89 @@ const init = () => {
  }
  function openNew(){if(d.open)return;f.reset();f.hidden=false;q('rwList').hidden=true;q('rwTitle').textContent='Registrar trabajador';msg('');showStep(0);d.showModal();loadUsers();loadAreas();}
  original.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();openNew();},true);
- const listButton=document.createElement('button');listButton.type='button';listButton.className=original.className;listButton.textContent='Trabajadores en MySQL';listButton.addEventListener('click',()=>{if(!d.open)d.showModal();showList();});original.after(listButton);
+ const source = document.getElementById('directorySource');
+ if (source) {
+    const status = document.getElementById('directoryRegisteredStatus');
+    const areaFilter = document.getElementById('directoryAreaFilter');
+    const originalAreas = Array.from(areaFilter.options);
+    let loadVersion = 0;
+
+    function renderDirectorySource() {
+        const registered = directoryUsesRegistered();
+        const previousArea = areaFilter.value;
+        const names = [...new Set(directoryRegisteredProfiles.map(profile => profile.area).filter(Boolean))];
+        areaFilter.replaceChildren(...(registered
+            ? [new Option('Todas las áreas', 'all'), ...names.sort((a, b) => a.localeCompare(b, 'es')).map(name => new Option(name, name)), new Option('Sin área asignada', 'none')]
+            : originalAreas));
+        areaFilter.value = Array.from(areaFilter.options).some(option => option.value === previousArea) ? previousArea : 'all';
+        status.hidden = !registered || !status.textContent;
+        document.getElementById('dirExplanation').hidden = registered;
+        directoryRender();
+    }
+
+    async function loadDirectoryWorkers() {
+        const version = ++loadVersion;
+        status.textContent = 'Cargando trabajadores registrados…';
+        renderDirectorySource();
+        try {
+            const workers = [];
+            for (let page = 1, lastPage = 1; page <= lastPage; page++) {
+                const data = await request(api + '?page=' + page);
+                if (version !== loadVersion) return;
+                workers.push(...data.data);
+                lastPage = data.last_page;
+            }
+            directoryRegisteredProfiles = workers.map(worker => {
+                const contract = worker.ultimo_contrato;
+                return {
+                    id: 'rrhh:' + worker.id,
+                    registered: true,
+                    nombres: worker.nombres,
+                    apellido1: worker.apellido_paterno,
+                    apellido2: worker.apellido_materno,
+                    rut: worker.rut,
+                    formacion: worker.formacion,
+                    dependencia: worker.dependencia,
+                    documentCount: worker.documentos_count ?? 0,
+                    active: worker.activo,
+                    area: contract?.area,
+                    cargo: contract?.cargo,
+                    inicio: contract?.fecha_inicio?.slice(0, 10),
+                    jefaturaDirecta: contract?.jefatura_directa,
+                    jornadaContractual: contract?.jornada_contractual,
+                    estadoVinculo: contract?.estado_vinculo,
+                    modalidadInstitucional: contract?.tipo_contrato === 'honorarios' ? 'hon' : contract ? 'ct' : '',
+                };
+            });
+            status.textContent = '';
+        } catch (error) {
+            if (version !== loadVersion) return;
+            status.textContent = 'No se pudieron actualizar las fichas registradas. ' + error.message;
+        }
+        renderDirectorySource();
+    }
+
+    document.addEventListener('rrhh:open-worker', event => {
+        if (!d.open) d.showModal();
+        showDetail(event.detail);
+    });
+    document.addEventListener('rrhh:worker-saved', loadDirectoryWorkers);
+    source.addEventListener('change', () => {
+        if (directoryUsesRegistered()) loadDirectoryWorkers();
+        else renderDirectorySource();
+    });
+    document.getElementById('directorySourceLabel').hidden = false;
+    directoryRegisteredEnabled = true;
+    loadDirectoryWorkers();
+ }
+ const listButton = document.getElementById('directoryRegisteredWorkers');
+ if (listButton) {
+    listButton.addEventListener('click', () => {
+        if (!d.open) d.showModal();
+        showList();
+    });
+    listButton.hidden = false;
+ }
 };
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();

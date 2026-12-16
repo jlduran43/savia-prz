@@ -739,6 +739,18 @@ body{background:var(--erp-bg);color:var(--erp-ink)}
 'use strict';
 let przERPSelectedId=null;
 let przERPCurrentRows=[];
+let directoryRegisteredProfiles = [];
+let directoryRegisteredEnabled = false;
+function directoryUsesRegistered() {
+ return directoryRegisteredEnabled && document.getElementById('directorySource').value === 'registered';
+}
+function directoryOpenProfile(id) {
+ if (id.startsWith('rrhh:')) {
+  document.dispatchEvent(new CustomEvent('rrhh:open-worker', {detail: id.slice(5)}));
+  return;
+ }
+ directoryEditOpen(id);
+}
 function przERPSelectedCardUpdate(){
  document.querySelectorAll('#dirCards [data-person-id],#przOrgGroups [data-person-id]').forEach(x=>{
   const active=x.dataset.personId===przERPSelectedId;
@@ -927,8 +939,15 @@ function przExecAlerts(p){
  return out;
 }
 function przERPSelect(id){
- const p=directoryProfiles.find(x=>x.id===id);if(!p)return;
+ const profiles = directoryUsesRegistered() ? directoryRegisteredProfiles : directoryProfiles;
+ const p=profiles.find(x=>x.id===id);if(!p)return;
  przERPSelectedId=id;przERPSelectedCardUpdate();
+ if (p.registered) {
+  const inspector = document.getElementById('przERPInspector');
+  inspector.innerHTML = `<div class="przInspectorHead">${przAvatarMarkup(p,'przInspectorAvatar')}<h3>${safe(przName(p))}</h3><div class="przInspectorRole">${safe(p.cargo || 'Cargo por completar')}</div><div class="przInspectorTags">${przTypeChips(p)}</div></div><div class="przInspectorBody"><section class="przInspectorSection"><h4 class="przInspectorTitle">Datos institucionales</h4>${[['Área',p.area],['Dependencia',p.dependencia],['Formación',p.formacion],['Jefatura directa',p.jefaturaDirecta],['Jornada',p.jornadaContractual]].map(([label,value])=>`<div class="przInspectorRow"><span>${label}</span><strong>${safe(value || '—')}</strong></div>`).join('')}<button type="button" class="przExecSmallLink">Ver ficha registrada →</button></section></div>`;
+  inspector.querySelector('button').onclick = () => directoryOpenProfile(id);
+  return;
+ }
  const esc=safe,docCount=(p.documentos||[]).length,dates=przExecContractDates(p);
  const status=przExecContractStatus(p);
  const situacion=({normal:'En funciones',vacaciones:'Vacaciones',permiso:'Permiso',licencia:'Licencia (sin detalle)',otra:'Otra situación'})[p.situacionAdministrativa]||'No informada';
@@ -1253,6 +1272,7 @@ function przERPAfterRender(rows){
 
 /* Botones */
 #directorySection .dirTools #directoryAddPerson,
+#directorySection .dirTools #directoryRegisteredWorkers,
 #directorySection .dirTools #dirBackup,
 #directorySection .dirTools #dirRestore {
     height: 48px;
@@ -1265,6 +1285,18 @@ function przERPAfterRender(rows){
 /* Orden de los botones */
 #directorySection .dirTools #directoryAddPerson {
     order: 2;
+}
+
+#directorySection .dirTools #directoryRegisteredWorkers {
+    order: 2;
+    background: #fff;
+    color: #1b638f;
+    border: 1px solid #a9c5db;
+}
+
+#directorySourceLabel[hidden],
+#directorySection .dirTools #directoryRegisteredWorkers[hidden] {
+    display: none;
 }
 
 #directorySection .dirTools #dirBackup {
@@ -1340,8 +1372,11 @@ function przERPAfterRender(rows){
  <p class="przKpiCaution">Los indicadores incluyen registros históricos, no solo relaciones vigentes. Una persona puede constar en Código del Trabajo y Honorarios en períodos diferentes. Tener información básica no equivale a una ficha documentalmente validada.</p>
 </div>
 <div class="dirStats" hidden><div class="dirStat"><strong id="dirSiiCount">—</strong></div><div class="dirStat"><strong id="dirTotal">—</strong></div><div class="dirStat"><strong id="dirERP">—</strong></div><div class="dirStat"><strong id="dirHistoricos">—</strong></div><div class="dirStat"><strong id="dirIncomplete">—</strong></div></div><p id="dirHistoryStatus" role="status" hidden></p><div class="przSiiBanner" hidden><p id="dirSiiStatus"></p><button id="dirShowSiiAgosto" type="button">Agosto</button><button id="dirShowSiiSeptiembre" type="button">Septiembre</button><button id="dirShowSii" type="button">Todos</button></div>
-<div class="dirTools"><button type="button" id="directoryAddPerson" class="przLinkBtn przNewPerson">+ Nueva persona</button><label class="przSelectLabel">Tipo de contratación<select id="directoryContractFilter" aria-label="Filtrar por tipo de contratación"><option value="all">Todas</option><option value="ct">Código del Trabajo</option><option value="hon">Honorarios</option></select></label><label class="przSelectLabel">Área del Parque<select id="directoryAreaFilter" aria-label="Filtrar por área del Parque"><option value="all">Todas las áreas</option><option value="PRZ general">PRZ general</option><option value="Administración">Administración</option><option value="Operaciones">Operaciones</option><option value="Museo">Museo</option><option value="Marketing">Marketing</option><option value="none">Sin área asignada</option></select></label><label class="przSearchField"><span aria-hidden="true">⌕</span><input type="search" id="dirSearch" aria-label="Buscar personas por nombre o apellido" placeholder="Buscar persona por nombre o apellido…"></label><button type="button" id="dirBackup" class="dirBtn">Respaldar directorio y documentos (.json)</button><button type="button" id="dirRestore" class="dirBtn">Restaurar respaldo</button><input type="file" accept=".json,application/json" id="dirRestoreFile" hidden></div>
+<div class="dirTools"><button type="button" id="directoryAddPerson" class="przLinkBtn przNewPerson">+ Nueva persona</button><button type="button" id="directoryRegisteredWorkers" class="przLinkBtn" hidden>Ver trabajadores registrados</button><label class="przSelectLabel">Tipo de contratación<select id="directoryContractFilter" aria-label="Filtrar por tipo de contratación"><option value="all">Todas</option><option value="ct">Código del Trabajo</option><option value="hon">Honorarios</option></select></label><label class="przSelectLabel">Área del Parque<select id="directoryAreaFilter" aria-label="Filtrar por área del Parque"><option value="all">Todas las áreas</option><option value="PRZ general">PRZ general</option><option value="Administración">Administración</option><option value="Operaciones">Operaciones</option><option value="Museo">Museo</option><option value="Marketing">Marketing</option><option value="none">Sin área asignada</option></select></label><label class="przSearchField"><span aria-hidden="true">⌕</span><input type="search" id="dirSearch" aria-label="Buscar personas por nombre o apellido" placeholder="Buscar persona por nombre o apellido…"></label><button type="button" id="dirBackup" class="dirBtn">Respaldar directorio y documentos (.json)</button><button type="button" id="dirRestore" class="dirBtn">Restaurar respaldo</button><input type="file" accept=".json,application/json" id="dirRestoreFile" hidden></div>
  <div class="przERPWorkspace"><div class="przERPPeoplePane"><div class="przERPPaneHead"><div><span class="przOverline">PERSONAS</span><h3>Explorador del directorio</h3></div><span class="przSoftCount" id="przPaneCount">—</span></div><div class="przDirectoryViewSwitch"><div class="przViewToggle" role="group" aria-label="Presentación del directorio"><button id="directoryViewCards" type="button" aria-pressed="true">▦ Tarjetas</button><button id="directoryViewList" type="button" aria-pressed="false">☷ Tabla</button><button id="directoryViewAreas" type="button" aria-pressed="false">⌘ Por áreas</button></div><span class="przPeopleCount" id="directoryShownCount" aria-live="polite"></span></div>
+ <label class="przSelectLabel" id="directorySourceLabel" hidden>Origen de las fichas
+ <select id="directorySource"><option value="registered">Trabajadores registrados</option><option value="historical">Directorio histórico</option></select>
+ </label><p id="directoryRegisteredStatus" class="dirFine" role="status" hidden></p>
  <div id="dirCards" class="przPeopleGallery" aria-label="Tarjetas de personas"></div><div id="przOrgGroups" class="przOrgGroups" hidden aria-label="Personas agrupadas por área"></div>
  <div class="dirScroll" hidden><table class="dirTable"><thead><tr><th>Persona</th><th>Formación</th><th>Cargo o función</th><th>Inicio del contrato</th><th>Última publicación</th><th>Estado del expediente</th><th>Ficha</th></tr></thead><tbody id="dirBody"><tr><td colspan="7">Cargando directorio…</td></tr></tbody></table></div>
 </div><aside class="przERPInspector" id="przERPInspector" aria-label="Vista rápida de persona"><div class="przEmptyPreview"><div class="przEmptyIcon">☷</div><h3>Selecciona una persona</h3><p>Consulta sus antecedentes principales y abre su expediente completo.</p></div></aside></div>
@@ -3428,6 +3463,11 @@ let directoryViewMode='cards';
 function przName(p){return [p.nombres,p.apellido1,p.apellido2].filter(Boolean).join(' ')||'Persona sin nombre'}
 function przInitials(p){return [p.nombres?.split(' ')[0],p.apellido1].filter(Boolean).map(x=>x.charAt(0)).join('').toUpperCase()||'PR'}
 function przProfileTypeSummary(p){
+ if (p.registered) {
+  if (p.modalidadInstitucional === 'ct') return [{t:'Código del Trabajo',cls:''}];
+  if (p.modalidadInstitucional === 'hon') return [{t:'Honorarios',cls:'honor'}];
+  return [{t:'Modalidad por verificar',cls:'none'}];
+ }
  const declared=p.modalidadInstitucional||'',ct=przHasCt(p),honVerified=p.honExtras?.contrato==='validado'||(p.mesesHonorarios||[]).length>0;
  const items=[];
  if(declared==='ct'||declared==='ambas')items.push({t:'Código del Trabajo · confirmado',cls:''});
@@ -3480,8 +3520,8 @@ function przDirectoryViewToggle(mode){directoryViewMode=mode;$('dirCards').hidde
 $('directoryViewCards').addEventListener('click',()=>przDirectoryViewToggle('cards'));
 $('directoryViewList').addEventListener('click',()=>przDirectoryViewToggle('table'));
 $('directoryViewAreas').addEventListener('click',()=>przDirectoryViewToggle('areas'));
-$('przOrgGroups').addEventListener('click',e=>{const c=e.target.closest('[data-person-id]');if(!c)return;if(e.target.closest('.przCardAvatar')){directoryEditOpen(c.dataset.personId);return}przERPSelect(c.dataset.personId);if(window.matchMedia('(max-width: 1099px)').matches)$('przERPInspector').scrollIntoView({behavior:'smooth',block:'start'});});
-$('dirCards').addEventListener('click',e=>{const card=e.target.closest('[data-person-id]');if(!card)return;if(e.target.closest('.przCardAvatar')){directoryEditOpen(card.dataset.personId);return}przERPSelect(card.dataset.personId);if(window.matchMedia('(max-width: 1099px)').matches)$('przERPInspector').scrollIntoView({behavior:'smooth',block:'start'});});
+$('przOrgGroups').addEventListener('click',e=>{const c=e.target.closest('[data-person-id]');if(!c)return;if(e.target.closest('.przCardAvatar')){directoryOpenProfile(c.dataset.personId);return}przERPSelect(c.dataset.personId);if(window.matchMedia('(max-width: 1099px)').matches)$('przERPInspector').scrollIntoView({behavior:'smooth',block:'start'});});
+$('dirCards').addEventListener('click',e=>{const card=e.target.closest('[data-person-id]');if(!card)return;if(e.target.closest('.przCardAvatar')){directoryOpenProfile(card.dataset.personId);return}przERPSelect(card.dataset.personId);if(window.matchMedia('(max-width: 1099px)').matches)$('przERPInspector').scrollIntoView({behavior:'smooth',block:'start'});});
 $('przProfilePhotoInput').addEventListener('change',e=>{const file=e.target.files&&e.target.files[0];if(file)przProfilePhotoApply(file)});
 function directoryRender(){
  $('dirSiiCount').textContent=directoryProfiles.filter(p=>(p.boletasSII||[]).some(b=>b.estado==='VIG')).length;
@@ -3492,24 +3532,31 @@ function directoryRender(){
  const query=norm($('dirSearch').value);
  const modalityFilter=$('directoryContractFilter').value;
  const areaFilter=$('directoryAreaFilter').value;
- const rows=directoryProfiles.filter(p=>{
+ const useRegistered = directoryUsesRegistered();
+ const profiles = useRegistered ? directoryRegisteredProfiles : directoryProfiles;
+ const rows=profiles.filter(p=>{
   const ct=przHasCt(p),hon=przHasHon(p);
   if(areaFilter==='none'&&p.area)return false;
   if(areaFilter!=='all'&&areaFilter!=='none'&&norm(p.area||'')!==norm(areaFilter))return false;
   if(modalityFilter==='ct'&&!ct)return false;
    if(modalityFilter==='hon'&&!hon)return false;
   if(modalityFilter==='sii'&&!(p.boletasSII||[]).some(b=>b.estado==='VIG'))return false;
-  if(directorySiiFilter!=='all'&&!(p.boletasSII||[]).some(b=>b.periodo===directorySiiFilter&&b.estado==='VIG'))return false;
+  if(!useRegistered&&directorySiiFilter!=='all'&&!(p.boletasSII||[]).some(b=>b.periodo===directorySiiFilter&&b.estado==='VIG'))return false;
   if(modalityFilter==='both'&&!(ct&&hon))return false;
   if(modalityFilter==='none'&&(ct||hon))return false;
   if(modalityFilter==='pendientes'&&przDirState(p).n===0)return false;
   return !query||norm([p.apellido1,p.apellido2,p.nombres,p.rut,directoryFormatRut(p.rut),p.formacion,p.cargo,p.area,p.correo,p.telefono].join(' ')).includes(query);
  }).sort((a,b)=>directoryByName(a).localeCompare(directoryByName(b),'es'));
- $('dirBody').innerHTML=rows.length?rows.map(p=>`<tr><td>${safe([p.apellido1,p.apellido2,p.nombres].filter(Boolean).join(' '))}${p.alertasHistoricas?.length?'<span class="dirAlertTag" title="Revisar antecedentes históricos">⚠</span>':''}<div class="przPersonTypes">${((p.mesesERP||[]).length||(p.mesesHistoricos||[]).length||p.historicoJulio)?'<span class="przTypeChip">Código del Trabajo</span>':''}${(p.mesesHonorarios||[]).length?'<span class="przTypeChip przHonorChip">Honorarios · ficha de publicación</span>':''}${(p.mesesSII||[]).length?'<span class="przTypeChip przSiiChip">Boleta SII · pendiente de contrato/pago</span>':''}${!((p.mesesERP||[]).length||(p.mesesHistoricos||[]).length||p.historicoJulio||(p.mesesHonorarios||[]).length||(p.mesesSII||[]).length)?'<span class="przTypeChip przUnassigned">Sin modalidad</span>':''}</div></td><td>${safe(przSoloFormacionTA(p.formacion)||'Pendiente')}</td><td>${safe(p.cargo||'Pendiente')}</td><td>${safe(p.inicio||'Pendiente')}</td><td><span class="dirTag">${safe((p.mesesHonorarios||[]).length&&(!directoryLastMonth(p)||(p.mesesHonorarios||[]).at(-1)>=directoryLastMonth(p))?directoryMonthLabel(p.mesesHonorarios.at(-1))+' · Honorarios':(p.mesesSII||[]).length&&(!directoryLastMonth(p)||p.mesesSII.at(-1)>=directoryLastMonth(p))?directoryMonthLabel(p.mesesSII.at(-1))+' · SII':directoryMonthLabel(directoryLastMonth(p)))}</span></td><td>${przDirState(p).n?'<span class="przDossierTag">⚠ '+przDirState(p).n+' pendientes</span><small class="przMissingLabel">'+safe((przHasHon(p)?przHonGaps(p):przHasCt(p)?przCtGaps(p):['Definir modalidad contractual']).slice(0,2).join(', '))+'</small>':'<span class="przDossierTag ok">Datos base completos</span>'}</td><td><button type="button" class="dirEditBtn" data-person-id="${safe(p.id)}">Ver / editar</button></td></tr>`).join(''):'<tr><td colspan="7">No hay personas con esos criterios.</td></tr>';
- $('directoryShownCount').textContent=`${rows.length} persona(s) mostrada(s) de ${directoryProfiles.length}`;
+ if (useRegistered) {
+  $('dirBody').innerHTML = rows.length ? rows.map(p => `<tr><td>${safe(przName(p))}<div class="przPersonTypes">${przTypeChips(p)}</div></td><td>${safe(p.formacion || '—')}</td><td>${safe(p.cargo || '—')}</td><td>${safe(p.inicio || '—')}</td><td>—</td><td>${p.documentCount} archivos</td><td><button type="button" class="dirEditBtn" data-person-id="${safe(p.id)}">Ver ficha</button></td></tr>`).join('') : '<tr><td colspan="7">No hay trabajadores registrados con esos criterios.</td></tr>';
+ } else $('dirBody').innerHTML=rows.length?rows.map(p=>`<tr><td>${safe([p.apellido1,p.apellido2,p.nombres].filter(Boolean).join(' '))}${p.alertasHistoricas?.length?'<span class="dirAlertTag" title="Revisar antecedentes históricos">⚠</span>':''}<div class="przPersonTypes">${((p.mesesERP||[]).length||(p.mesesHistoricos||[]).length||p.historicoJulio)?'<span class="przTypeChip">Código del Trabajo</span>':''}${(p.mesesHonorarios||[]).length?'<span class="przTypeChip przHonorChip">Honorarios · ficha de publicación</span>':''}${(p.mesesSII||[]).length?'<span class="przTypeChip przSiiChip">Boleta SII · pendiente de contrato/pago</span>':''}${!((p.mesesERP||[]).length||(p.mesesHistoricos||[]).length||p.historicoJulio||(p.mesesHonorarios||[]).length||(p.mesesSII||[]).length)?'<span class="przTypeChip przUnassigned">Sin modalidad</span>':''}</div></td><td>${safe(przSoloFormacionTA(p.formacion)||'Pendiente')}</td><td>${safe(p.cargo||'Pendiente')}</td><td>${safe(p.inicio||'Pendiente')}</td><td><span class="dirTag">${safe((p.mesesHonorarios||[]).length&&(!directoryLastMonth(p)||(p.mesesHonorarios||[]).at(-1)>=directoryLastMonth(p))?directoryMonthLabel(p.mesesHonorarios.at(-1))+' · Honorarios':(p.mesesSII||[]).length&&(!directoryLastMonth(p)||p.mesesSII.at(-1)>=directoryLastMonth(p))?directoryMonthLabel(p.mesesSII.at(-1))+' · SII':directoryMonthLabel(directoryLastMonth(p)))}</span></td><td>${przDirState(p).n?'<span class="przDossierTag">⚠ '+przDirState(p).n+' pendientes</span><small class="przMissingLabel">'+safe((przHasHon(p)?przHonGaps(p):przHasCt(p)?przCtGaps(p):['Definir modalidad contractual']).slice(0,2).join(', '))+'</small>':'<span class="przDossierTag ok">Datos base completos</span>'}</td><td><button type="button" class="dirEditBtn" data-person-id="${safe(p.id)}">Ver / editar</button></td></tr>`).join(''):'<tr><td colspan="7">No hay personas con esos criterios.</td></tr>';
+ $('directoryShownCount').textContent=`${rows.length} persona(s) mostrada(s) de ${profiles.length}`;
  $('dirCards').innerHTML=rows.length?rows.map(p=>{
-  const n=przDirState(p).n,docs=(p.documentos||[]).length;
-  return `<button type="button" class="przPersonCard" data-person-id="${safe(p.id)}" aria-label="Abrir perfil de ${safe(przName(p))}"><span class="przCardTop">${przAvatarMarkup(p,'przCardAvatar',false,'Fotografía de '+przName(p))}<span class="przCardName">${safe(przName(p))}</span></span><span class="przCardCaption">${safe([p.cargo||p.formacion||'Cargo y formación pendientes',p.area].filter(Boolean).join(' · '))}</span><span class="przCardTypes">${przTypeChips(p)}</span><span class="przCardFoot"><span class="przCardAlert ${!n?'complete':''}">${n?'⚠ '+n+' datos pendientes':'✓ Antecedentes completos'} · ${docs} archivos</span><span class="przCardGo">Vista rápida →</span></span></button>`;
+  const n=przDirState(p).n,docs=p.registered ? p.documentCount : (p.documentos||[]).length;
+  const status = p.registered
+   ? p.active === false ? 'Ficha inactiva' : ({vigente:'Vigente',terminado:'Finalizado',suspendido:'Suspendido',por_verificar:'Por verificar'})[p.estadoVinculo] || 'Sin estado contractual'
+   : n?'⚠ '+n+' datos pendientes':'✓ Antecedentes completos';
+  return `<button type="button" class="przPersonCard" data-person-id="${safe(p.id)}" aria-label="Abrir perfil de ${safe(przName(p))}"><span class="przCardTop">${przAvatarMarkup(p,'przCardAvatar',false,'Fotografía de '+przName(p))}<span class="przCardName">${safe(przName(p))}</span></span><span class="przCardCaption">${safe([p.cargo||p.formacion||'Cargo y formación pendientes',p.area].filter(Boolean).join(' · '))}</span><span class="przCardTypes">${przTypeChips(p)}</span><span class="przCardFoot"><span class="przCardAlert ${(p.registered ? p.active !== false && p.estadoVinculo==='vigente' : !n)?'complete':''}">${status} · ${docs} archivos</span><span class="przCardGo">Vista rápida →</span></span></button>`;
  }).join(''):'<p class="dirFine">No hay personas con estos filtros.</p>';
  przERPAfterRender(rows);
  przDirectoryViewToggle(directoryViewMode);
@@ -3526,7 +3573,7 @@ $('dirShowSii').addEventListener('click',()=>directorySetSiiMonth('all'));
 $('dirSearch').addEventListener('input',directoryRender);
 $('directoryContractFilter').addEventListener('change',()=>{directorySiiFilter='all';directoryRender()});
 $('directoryAreaFilter').addEventListener('change',directoryRender);
-$('dirBody').addEventListener('click',e=>{const button=e.target.closest('button[data-person-id]');if(button)directoryEditOpen(button.dataset.personId)});
+$('dirBody').addEventListener('click',e=>{const button=e.target.closest('button[data-person-id]');if(button)directoryOpenProfile(button.dataset.personId)});
 function przFechaInput(value) {
 
     const fecha = normalizarFechaHistorica(value);
@@ -8488,4 +8535,4 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
 </script>
 
-<script src="/js/rrhh-trabajadores.js?v=5"></script>
+<script src="/js/rrhh-trabajadores.js?v=7"></script>

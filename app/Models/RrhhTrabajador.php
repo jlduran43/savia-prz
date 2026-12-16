@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class RrhhTrabajador extends Model
 {
@@ -64,6 +65,16 @@ class RrhhTrabajador extends Model
             RrhhContrato::class,
             'trabajador_id'
         );
+    }
+
+    public function ultimoContrato(): HasOne
+    {
+        return $this->contratos()->one()->ofMany(['fecha_inicio' => 'max', 'id' => 'max']);
+    }
+
+    public function documentos(): HasMany
+    {
+        return $this->hasMany(RrhhDocumento::class, 'trabajador_id');
     }
 
     /*
