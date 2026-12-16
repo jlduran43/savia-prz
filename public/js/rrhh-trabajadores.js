@@ -36,6 +36,19 @@ const init = () => {
  #rrhhServerDialog .rw-history-entry{display:grid;gap:4px;padding:8px 0;border-top:1px solid #dce5ee}
  #rrhhServerDialog .rw-history-entry p{margin:0;overflow-wrap:anywhere}
 `;
+ style.textContent += `
+ #rrhhServerDialog .rw-date-field{position:relative;min-width:0}
+ #rrhhServerDialog .rw-date-field input{padding-right:94px}
+ #rrhhServerDialog .rw-date-field input::-webkit-calendar-picker-indicator{display:none}
+ #rrhhServerDialog .rw-date-field .rw-calendar-toggle{position:absolute;right:4px;top:26px;padding:4px 7px;font-size:12px}
+ #rrhhServerDialog .rw-calendar{margin-top:6px;padding:10px;border:1px solid #c5d5e8;border-radius:10px;background:#f8fbff}
+ #rrhhServerDialog .rw-calendar-nav{display:grid;grid-template-columns:minmax(0,1fr) minmax(74px,.65fr);gap:6px}
+ #rrhhServerDialog .rw-calendar-nav select{padding:6px}
+ #rrhhServerDialog .rw-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin-top:7px;text-align:center}
+ #rrhhServerDialog .rw-calendar-grid span{font-size:11px;padding:3px 0}
+ #rrhhServerDialog .rw-calendar-grid button{padding:5px 0;min-width:0;background:white}
+ #rrhhServerDialog .rw-calendar-grid button[aria-pressed="true"]{background:#155a98;color:white}
+ `;
  document.head.append(style);
  const d=document.createElement('dialog');d.id='rrhhServerDialog';
  d.innerHTML=`<h2 id="rwTitle">Registrar trabajador</h2><div id="rwMessage" role="status" aria-live="polite" class="rw-error"></div><form id="rwForm" novalidate><div class="rw-nav" id="rwNav"></div><div id="rwFields"></div><div class="rw-footer"><button type="button" id="rwCancel">Cancelar</button><button type="button" id="rwBack">Anterior</button><button type="button" id="rwNext" class="rw-primary">Siguiente</button><button type="submit" id="rwSave" class="rw-primary" hidden>Guardar ficha</button></div></form><section id="rwList" hidden></section>`;
@@ -46,7 +59,99 @@ const init = () => {
  [['tipo_vinculo','Tipo de contrato','select',true,[['codigo_trabajo','Código del Trabajo'],['honorarios','Honorarios']]],['tipo_contrato','Modalidad de contrato','select',true,[['indefinido','Indefinido'],['plazo_fijo','Plazo fijo']]],['tipo_jornada','Jornada laboral','select',true,[['full_time','Full time'],['part_time','Part time']]],['detalle_part_time','Detalle Part Time','select',true,[['a_llamada','A llamada'],['30_hrs','30 horas'],['20_hrs','20 horas'],['otro','Otro']]],['otra_jornada','Especificar jornada','text',true,110],['estado_vinculo','Estado contractual','select',true,[['vigente','Vigente (confirmado)'],['terminado','Finalizado (confirmado)'],['suspendido','Suspendido (confirmado)'],['por_verificar','Pendiente de documentación']]],['situacion_administrativa','Situación administrativa','select',false,[['normal','En funciones'],['vacaciones','Vacaciones'],['permiso','Permiso'],['licencia','Licencia (sin detalle médico)'],['otra','Otra situación']]],['fecha_ingreso','Fecha de ingreso a la institución','date',true],['fecha_inicio','Fecha de inicio contractual','date',true],['fecha_termino','Fecha de término contractual','date'],['fecha_desvinculacion','Fecha de desvinculación efectiva','date']],
  [['observacion','Observación interna (no se exporta)','textarea',false,1000]]];
  const names=['Datos personales','Organización','Contrato','Confirmación']; const panels=[];
- groups.forEach((group,i)=>{const p=document.createElement('section');p.className='rw-grid';if(i===1)p.classList.add('rw-organizacion');p.hidden=i!==0;panels.push(p);q('rwFields').append(p);group.forEach(([name,label,type,required,extra])=>{const l=document.createElement('label');l.textContent=label;const el=document.createElement(type==='select'?'select':type==='textarea'?'textarea':'input');el.name=name;el.required=!!required;if(el.tagName==='INPUT')el.type=type;if(typeof extra==='number')el.maxLength=extra;if(name==='numero_dependientes'){el.min='0';el.max='65535';el.step='1';el.placeholder='Ej. 0, 3, 10';}if(type==='select'){el.add(new Option(name==='usuario_id'?'Registro manual (sin usuario)':'Seleccione…',''));for(const [v,t] of extra)el.add(new Option(t,v));}if(['usuario_id','nombres','observacion'].includes(name))l.className='rw-full';l.append(el);p.append(l);});});
+ groups.forEach((group,i)=>{const p=document.createElement('section');p.className='rw-grid';if(i===1)p.classList.add('rw-organizacion');p.hidden=i!==0;panels.push(p);q('rwFields').append(p);group.forEach(([name,label,type,required,extra])=>{const l=document.createElement('label');l.textContent=label;const el=document.createElement(type==='select'?'select':type==='textarea'?'textarea':'input');el.name=name;el.required=!!required;if(el.tagName==='INPUT')el.type=type;if(typeof extra==='number')el.maxLength=extra;if(name==='numero_dependientes'){el.min='0';el.max='65535';el.step='1';el.placeholder='Ej. 0, 3, 10';}if(type==='select'){el.add(new Option(name==='usuario_id'?'Registro manual (sin usuario)':'Seleccione…',''));for(const [v,t] of extra)el.add(new Option(t,v));}if(['usuario_id','nombres','observacion'].includes(name))l.className='rw-full';l.append(el);p.append(type==='date'?dateField(l, el, label):l);});});
+ function dateField(label, input, name) {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'rw-date-field';
+    const calendar = document.createElement('div');
+    calendar.className = 'rw-calendar';
+    calendar.id = 'rw-calendar-' + input.name;
+    calendar.hidden = true;
+
+    const toggle = button('Calendario', () => {
+        if (!calendar.hidden) {
+            close();
+            return;
+        }
+        d.querySelectorAll('.rw-calendar-toggle[aria-expanded="true"]').forEach(open => open.click());
+        const now = new Date();
+        const [selectedYear, selectedMonth] = input.value.split('-').map(Number);
+        const firstYear = Math.min(1900, selectedYear || 1900);
+        const lastYear = Math.max(now.getFullYear() + 30, selectedYear || 0);
+        year.replaceChildren(...Array.from({length: lastYear - firstYear + 1}, (_, index) => {
+            const value = lastYear - index;
+            return new Option(String(value), String(value));
+        }));
+        year.value = String(selectedYear || now.getFullYear());
+        month.value = String(selectedMonth ? selectedMonth - 1 : now.getMonth());
+        renderDays();
+        calendar.hidden = false;
+        toggle.setAttribute('aria-expanded', 'true');
+        month.focus();
+    });
+    toggle.className = 'rw-calendar-toggle';
+    toggle.setAttribute('aria-label', 'Abrir calendario para ' + name.toLowerCase());
+    toggle.setAttribute('aria-controls', calendar.id);
+    toggle.setAttribute('aria-expanded', 'false');
+
+    const navigation = document.createElement('div');
+    navigation.className = 'rw-calendar-nav';
+    const month = document.createElement('select');
+    const year = document.createElement('select');
+    month.setAttribute('aria-label', 'Mes de ' + name.toLowerCase());
+    year.setAttribute('aria-label', 'Año de ' + name.toLowerCase());
+    const monthFormat = new Intl.DateTimeFormat('es-CL', {month: 'long'});
+    for (let index = 0; index < 12; index++) {
+        month.add(new Option(monthFormat.format(new Date(2024, index, 1)), String(index)));
+    }
+
+    const days = document.createElement('div');
+    days.className = 'rw-calendar-grid';
+    const fullDate = new Intl.DateTimeFormat('es-CL', {dateStyle: 'full'});
+    function renderDays() {
+        const currentYear = Number(year.value);
+        const currentMonth = Number(month.value);
+        const startingDay = (new Date(currentYear, currentMonth, 1).getDay() + 6) % 7;
+        const totalDays = new Date(currentYear, currentMonth + 1, 0).getDate();
+        days.replaceChildren();
+        for (const weekday of ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do']) {
+            const cell = document.createElement('span');
+            cell.textContent = weekday;
+            days.append(cell);
+        }
+        for (let index = 0; index < startingDay; index++) days.append(document.createElement('span'));
+        for (let day = 1; day <= totalDays; day++) {
+            const iso = [currentYear, String(currentMonth + 1).padStart(2, '0'), String(day).padStart(2, '0')].join('-');
+            const dateButton = button(String(day), () => {
+                input.value = iso;
+                input.dispatchEvent(new Event('change', {bubbles: true}));
+                close();
+                input.focus();
+            });
+            dateButton.setAttribute('aria-label', fullDate.format(new Date(currentYear, currentMonth, day)));
+            dateButton.setAttribute('aria-pressed', String(input.value === iso));
+            days.append(dateButton);
+        }
+    }
+    function close() {
+        calendar.hidden = true;
+        toggle.setAttribute('aria-expanded', 'false');
+    }
+    month.addEventListener('change', renderDays);
+    year.addEventListener('change', renderDays);
+    calendar.addEventListener('keydown', event => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+        toggle.focus();
+    });
+    navigation.append(month, year);
+    calendar.append(navigation, days);
+    wrapper.append(label, toggle, calendar);
+    return wrapper;
+ }
+
  const summary=document.createElement('div');summary.className='rw-full rw-summary';panels[3].prepend(summary);const senior=document.createElement('p');senior.className='rw-full';panels[2].append(senior);
  const el=n=>f.elements.namedItem(n), val=n=>el(n).value.trim(); const msg=t=>q('rwMessage').textContent=t||'';
  let areas = new Map();
@@ -103,7 +208,7 @@ const init = () => {
     for(const [n,show] of [['tipo_jornada',labor],['detalle_part_time',part],['otra_jornada',other],['fecha_termino',val('tipo_contrato')!=='indefinido']])
         {
             const e=el(n);e.disabled=!show;
-            e.parentElement.hidden=!show;
+            (e.closest('.rw-date-field') || e.parentElement).hidden=!show;
             if(!show)
                 e.value='';
         }
@@ -144,7 +249,7 @@ const init = () => {
 
     summary.replaceChildren(...sections.filter(Boolean));
  }
- function showStep(i){step=i;conditional();panels.forEach((p,j)=>p.hidden=j!==i);q('rwNav').replaceChildren(...names.map((n,j)=>{const s=document.createElement('span');s.textContent=(j+1)+'. '+n;if(j===i)s.className='active';return s;}));q('rwBack').hidden=i===0;q('rwNext').hidden=i===3;q('rwSave').hidden=i!==3;if(i===3)renderSummary();}
+ function showStep(i){step=i;d.querySelectorAll('.rw-calendar-toggle[aria-expanded="true"]').forEach(toggle=>toggle.click());conditional();panels.forEach((p,j)=>p.hidden=j!==i);q('rwNav').replaceChildren(...names.map((n,j)=>{const s=document.createElement('span');s.textContent=(j+1)+'. '+n;if(j===i)s.className='active';return s;}));q('rwBack').hidden=i===0;q('rwNext').hidden=i===3;q('rwSave').hidden=i!==3;if(i===3)renderSummary();}
  function valid(i){if(i===1&&!catalogReady){msg('Espera a que carguen las opciones. Si fallan, vuelve a abrir el formulario.');return false;}for(const e of panels[i].querySelectorAll('input,select,textarea'))if(!e.disabled&&!e.checkValidity()){showStep(i);e.reportValidity();return false;}return true;}
  async function request(url,opts={}){const headers={'Accept':'application/json',...opts.headers};const meta=document.querySelector('meta[name="csrf-token"]');const cookie=document.cookie.split('; ').find(x=>x.startsWith('XSRF-TOKEN='));if(meta?.content)headers['X-CSRF-TOKEN']=meta.content;else if(cookie)headers['X-XSRF-TOKEN']=decodeURIComponent(cookie.slice(11));const res=await fetch(url,{...opts,headers,credentials:'same-origin',cache:'no-store'});const data=await res.json().catch(()=>null);if(!res.ok||!data||res.redirected){const e=new Error(data?.errors?Object.values(data.errors).flat().join('\n'):res.status===419?'Sesión vencida. Recarga SAVIA PRZ.':res.status===403?'No tienes permiso para gestionar trabajadores.':`Error HTTP ${res.status}. Verifica la sesión y las rutas.`);e.fields=data?.errors||{};throw e;}return data;}
  async function loadUsers(){const select=el('usuario_id');select.disabled=true;try{users=await request('/rrhh/usuarios');if(!Array.isArray(users))throw Error('Formato de usuarios inesperado');select.replaceChildren(new Option('Registro manual (sin usuario)',''),...users.map(u=>new Option([u.nombre||u.name,u.apellido_paterno,u.apellido_materno].filter(Boolean).join(' '),String(u.id))));}catch(e){msg('No se pudo cargar usuarios. Puedes registrar manualmente. '+e.message);}finally{select.disabled=false;}}
