@@ -477,10 +477,12 @@ class RrhhTrabajadorController extends Controller
         $camposContrato = static fn ($query) => $query->select($query->qualifyColumns([
             'id', 'trabajador_id', 'tipo_contrato', 'area', 'cargo', 'jefatura_directa',
             'jornada_contractual', 'estado_vinculo', 'situacion_administrativa', 'fecha_inicio', 'fecha_termino',
+            'tipo_jornada', 'detalle_part_time', 'otra_jornada', 'numero_dependientes', 'fecha_desvinculacion',
         ]));
 
         $query = RrhhTrabajador::query()
             ->select(['id', 'usuario_id', 'rut', 'nombres', 'apellido_paterno', 'apellido_materno', 'fecha_ingreso', 'formacion', 'dependencia', 'activo'])
+            ->addSelect(['fecha_nacimiento', 'email', 'telefono', 'cargo_jefe_inmediato', 'fecha_desvinculacion'])
             ->with(['ultimoContrato' => $camposContrato, 'ultimoContratoSinFecha' => $camposContrato])
             ->withCount(['contratos', 'documentos']);
 
@@ -522,9 +524,83 @@ class RrhhTrabajadorController extends Controller
             ->orderBy('id')
             ->paginate(50);
 
+        $areasConDependencias = RrhhArea::query()
+            ->where('activo', true)
+            ->whereHas('dependencias', fn ($query) => $query->where('activo', true))
+            ->pluck('nombre')
+            ->all();
+
+        $trabajadores->through(function (RrhhTrabajador $trabajador) use ($areasConDependencias): RrhhTrabajador {
+            $contrato = $trabajador->ultimoContrato ?? $trabajador->ultimoContratoSinFecha;
+            $trabajador->setAttribute('avance_ficha', $this->avanceFicha($trabajador, $contrato, $areasConDependencias));
+            $trabajador->makeHidden(['fecha_nacimiento', 'email', 'telefono', 'cargo_jefe_inmediato', 'fecha_desvinculacion']);
+
+            foreach ([$trabajador->ultimoContrato, $trabajador->ultimoContratoSinFecha] as $contratoListado) {
+                $contratoListado?->makeHidden(['tipo_jornada', 'detalle_part_time', 'otra_jornada', 'numero_dependientes', 'fecha_desvinculacion']);
+            }
+
+            return $trabajador;
+        });
+
         return response()->json($trabajadores);
     }
 
+    private function avanceFicha(RrhhTrabajador $trabajador, ?RrhhContrato $contrato, array $areasConDependencias): array
+    {
+        $campos = [
+            'Nombres' => $trabajador->nombres,
+            'Primer apellido' => $trabajador->apellido_paterno,
+            'RUT' => $trabajador->rut,
+            'Fecha de nacimiento' => $trabajador->fecha_nacimiento,
+            'Correo institucional' => $trabajador->email,
+            'Teléfono institucional' => $trabajador->telefono,
+            'Profesión' => $trabajador->formacion,
+            'Área de desempeño' => $contrato?->area,
+            'Cargo' => $contrato?->cargo,
+            'Jefatura directa' => $contrato?->jefatura_directa,
+            'Cargo del jefe inmediato' => $trabajador->cargo_jefe_inmediato,
+            'Personas a cargo' => $contrato?->numero_dependientes,
+            'Tipo de contrato' => $contrato?->tipo_contrato,
+            'Estado contractual' => $contrato?->estado_vinculo,
+            'Situación actual' => $contrato?->situacion_administrativa,
+            'Fecha de ingreso' => $trabajador->fecha_ingreso,
+            'Inicio contractual' => $contrato?->fecha_inicio,
+        ];
+
+        if (in_array($contrato?->area, $areasConDependencias, true)) {
+            $campos['Dependencia'] = $trabajador->dependencia;
+        }
+
+        if (in_array($contrato?->tipo_contrato, ['codigo_trabajo', 'indefinido', 'plazo_fijo'], true)) {
+            $campos['Modalidad de contrato'] = $contrato->tipo_contrato === 'codigo_trabajo' ? null : $contrato->tipo_contrato;
+            $campos['Jornada'] = $contrato->tipo_jornada;
+
+            if ($contrato->tipo_jornada === 'part_time') {
+                $campos['Detalle de jornada parcial'] = $contrato->detalle_part_time;
+                if ($contrato->detalle_part_time === 'otro') {
+                    $campos['Especificación de jornada'] = $contrato->otra_jornada;
+                }
+            }
+        }
+
+        if (in_array($contrato?->tipo_contrato, ['plazo_fijo', 'honorarios'], true)) {
+            $campos['Término contractual'] = $contrato->fecha_termino;
+        }
+        if ($contrato?->estado_vinculo === 'terminado') {
+            $campos['Fecha de desvinculación'] = $contrato->fecha_desvinculacion ?? $trabajador->fecha_desvinculacion;
+        }
+
+        $pendientes = array_keys(array_filter($campos, static fn ($valor): bool => blank($valor)));
+        $total = count($campos);
+        $completados = $total - count($pendientes);
+
+        return [
+            'porcentaje' => (int) round($completados * 100 / $total),
+            'completados' => $completados,
+            'total' => $total,
+            'pendientes' => $pendientes,
+        ];
+    }
     /*
     |--------------------------------------------------------------------------
     | Consultar ficha individual

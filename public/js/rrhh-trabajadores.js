@@ -89,6 +89,7 @@ const init = () => {
         renderDays();
         calendar.hidden = false;
         toggle.setAttribute('aria-expanded', 'true');
+        toggle.setAttribute('aria-label', 'Cerrar calendario para ' + name.toLowerCase());
         month.focus();
     });
     toggle.className = 'rw-calendar-toggle';
@@ -149,8 +150,9 @@ const init = () => {
             const iso = isoDate(day);
             const dateButton = button(String(day), () => {
                 applyDate(iso);
-                close();
-                input.focus();
+                days.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+                dateButton.setAttribute('aria-pressed', 'true');
+                hint.hidden = true;
             });
             dateButton.setAttribute('aria-label', fullDate.format(new Date(currentYear, currentMonth, day)));
             dateButton.setAttribute('aria-pressed', String(input.value === iso));
@@ -160,6 +162,7 @@ const init = () => {
     function close() {
         calendar.hidden = true;
         toggle.setAttribute('aria-expanded', 'false');
+        toggle.setAttribute('aria-label', 'Abrir calendario para ' + name.toLowerCase());
     }
     month.addEventListener('change', changeCalendarPeriod);
     year.addEventListener('change', changeCalendarPeriod);
@@ -638,6 +641,7 @@ const init = () => {
                     formacion: worker.formacion,
                     dependencia: worker.dependencia,
                     documentCount: worker.documentos_count ?? 0,
+                    avanceFicha: worker.avance_ficha,
                     active: worker.activo,
                     area: contract?.area,
                     cargo: contract?.cargo,
