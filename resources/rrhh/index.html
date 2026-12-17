@@ -1030,11 +1030,15 @@ function przERPAfterRender(rows){
 #directorySection .dirScroll {max-width:100%;overflow-x:auto;}
 #directorySection .dirTable {min-width:760px;}
 #directorySection .przDirectoryViewSwitch {flex-wrap:wrap;}
-/* El panel lateral pasa debajo del explorador antes de que las tarjetas se compriman. */
-@media (min-width:781px) and (max-width:1099px){
-  #directorySection .przERPWorkspace {grid-template-columns:minmax(0,1fr);}
+/* En pantallas estrechas las tarjetas y la vista rápida se desplazan con la página. */
+@media (max-width:1099px){
+  #directorySection .przERPWorkspace {grid-template-columns:minmax(0,1fr);overflow:visible;}
+  #directorySection .przERPInspector,
+  #directorySection .przERPPeoplePane {overscroll-behavior:auto;scrollbar-gutter:auto;}
   #directorySection .przERPPeoplePane {max-height:none;overflow:visible;padding:17px;}
   #directorySection .przERPInspector {max-height:none;overflow:visible;border-left:0;border-top:1px solid var(--erp-line);}
+  #directorySection .dirScroll {max-height:none;}
+  #directorySection .przPersonCard {touch-action:pan-y pinch-zoom;}
   #directorySection #dirCards.przPeopleGallery {grid-template-columns:repeat(auto-fill,minmax(165px,1fr));}
 }
 @media (max-width:780px){
@@ -3595,8 +3599,20 @@ function przDirectoryViewToggle(mode){directoryViewMode=mode;$('dirCards').hidde
 $('directoryViewCards').addEventListener('click',()=>przDirectoryViewToggle('cards'));
 $('directoryViewList').addEventListener('click',()=>przDirectoryViewToggle('table'));
 $('directoryViewAreas').addEventListener('click',()=>przDirectoryViewToggle('areas'));
-$('przOrgGroups').addEventListener('click',e=>{const c=e.target.closest('[data-person-id]');if(!c)return;if(e.target.closest('.przCardAvatar')){directoryOpenProfile(c.dataset.personId);return}przERPSelect(c.dataset.personId);if(window.matchMedia('(max-width: 1099px)').matches)$('przERPInspector').scrollIntoView({behavior:'smooth',block:'start'});});
-$('dirCards').addEventListener('click',e=>{const card=e.target.closest('[data-person-id]');if(!card)return;if(e.target.closest('.przCardAvatar')){directoryOpenProfile(card.dataset.personId);return}przERPSelect(card.dataset.personId);if(window.matchMedia('(max-width: 1099px)').matches)$('przERPInspector').scrollIntoView({behavior:'smooth',block:'start'});});
+function przSelectDirectoryCard(event) {
+ const card=event.target.closest('[data-person-id]');
+ if(!card)return;
+ if(event.target.closest('.przCardAvatar')){
+  directoryOpenProfile(card.dataset.personId);
+  return;
+ }
+ przERPSelect(card.dataset.personId);
+ if(window.matchMedia('(max-width: 1099px)').matches){
+  window.scrollTo({top:window.scrollY+$('przERPInspector').getBoundingClientRect().top,behavior:'instant'});
+ }
+}
+$('przOrgGroups').addEventListener('click',przSelectDirectoryCard);
+$('dirCards').addEventListener('click',przSelectDirectoryCard);
 $('przProfilePhotoInput').addEventListener('change',e=>{const file=e.target.files&&e.target.files[0];if(file)przProfilePhotoApply(file)});
 function directoryRender(){
  $('dirSiiCount').textContent=directoryProfiles.filter(p=>(p.boletasSII||[]).some(b=>b.estado==='VIG')).length;
