@@ -553,7 +553,26 @@ const init = () => {
  }
 
  async function showDocuments(id) {
-    const body = resultView('Documentación del trabajador', () => showDetail(id), 'Volver a la ficha');
+    const profile = directoryRegisteredProfiles.find(item => item.id === 'rrhh:' + id);
+    const overlay = document.getElementById('dirEditorOverlay');
+    const panel = document.getElementById('przRegisteredDocuments');
+    const counter = document.getElementById('przCountDocs');
+    const back = button('Ver ficha registrada', () => {
+        directoryEditClose();
+        if (!d.open) d.showModal();
+        showDetail(id);
+    });
+    const body = resultElement('div', 'rw-results-body');
+    panel.replaceChildren(back, body);
+    panel.hidden = false;
+    document.getElementById('dirEditorTitle').textContent = profile ? przName(profile) : 'Documentación del trabajador';
+    counter.textContent = ' · ' + (profile?.documentCount ?? 0);
+    overlay.classList.add('rrhh-documentos-abiertos');
+    overlay.hidden = false;
+    overlay.scrollTop = 0;
+    document.body.classList.add('przProfileOpen');
+    przShowTab('docs');
+    document.querySelector('#przDossierTabs [data-dtab="docs"]').focus();
     const status = resultElement('p', 'rw-result-note', 'Cargando documentos…');
     status.setAttribute('role', 'status');
     body.append(status);
@@ -580,6 +599,7 @@ const init = () => {
                 list.append(row);
             }
             document.dispatchEvent(new CustomEvent('rrhh:document-count', {detail: {id, count: files.length}}));
+            if (body.isConnected && !panel.hidden) counter.textContent = ' · ' + files.length;
         }
 
         const upload = resultElement('form', 'rw-summary-card');
@@ -647,7 +667,7 @@ const init = () => {
         }
     } catch (error) {
         status.textContent = error.message;
-        body.append(button('Reintentar', () => showDocuments(id)));
+        if (error.status !== 403) body.append(button('Reintentar', () => showDocuments(id)));
     }
  }
  function prepareForm(title) {
@@ -767,10 +787,13 @@ const init = () => {
     }
 
     document.addEventListener('rrhh:open-worker', event => {
-        if (!d.open) d.showModal();
         const {id, section} = event.detail;
-        if (section === 'docs') showDocuments(id);
-        else showDetail(id, section === 'edit');
+        if (section === 'docs') {
+            showDocuments(id);
+            return;
+        }
+        if (!d.open) d.showModal();
+        showDetail(id, section === 'edit');
     });
     document.addEventListener('rrhh:document-count', event => {
         const {id, count} = event.detail;

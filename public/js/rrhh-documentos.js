@@ -40,6 +40,9 @@ window.RrhhDocumentos = (() => {
         const data = await response.json().catch(() => ({}));
 
         if (!response.ok) {
+            if (response.status === 403) {
+                throw Object.assign(new Error('Tu cuenta no tiene permiso para acceder a la documentación de RRHH.'), {status: 403});
+            }
             const error = Object.values(data.errors || {})
                 .flat()[0];
 

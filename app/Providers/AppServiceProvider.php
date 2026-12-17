@@ -30,14 +30,7 @@ class AppServiceProvider extends ServiceProvider
             ),
         ]);
 
-        Gate::define('rrhh-documentacion', function (User $user) {
-            $rol = $user->rol instanceof \BackedEnum
-                ? $user->rol->value
-                : $user->rol;
-
-            return (bool) $user->activo
-                && $rol === 'ADMIN';
-        });
+        Gate::define('rrhh-documentacion', fn (User $user): bool => $user->can('rrhh-gestionar-trabajadores'));
 
         // Permiso temporal para pruebas de RRHH
         Gate::define('rrhh-gestionar-trabajadores', function (User $user) {
