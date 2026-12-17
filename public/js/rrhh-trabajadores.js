@@ -653,7 +653,7 @@ const init = () => {
             const host = resultElement('div');
             host.style.display = 'contents';
             library.append(host);
-            const type = group.types.find(item => item.codigo === 'cedula_identidad' || item.codigo === 'identidad');
+            const type = types.find(item => ['cedula_identidad', 'identidad'].includes(item.codigo));
             let working = false;
 
             function refresh() {
@@ -709,6 +709,7 @@ const init = () => {
                     const status = host.querySelector('.przIdStatus');
                     if (status) status.textContent = message;
                 };
+                if (!type) setMessage('Puedes tomar y revisar una foto. Para guardarla, el catálogo de RRHH debe tener activo el tipo Cédula de identidad.');
 
                 async function upload(file, side, reportInCrop = false, faces = null) {
                     if (!file || !type || working) return;
@@ -819,16 +820,16 @@ const init = () => {
                     const frame = region.querySelector('.przIdFrame');
                     const latest = latestFaces[index];
                     const openCrop = (file, source, retake = null) => {
-                        if (!file || !type || working || signal.aborted) return;
+                        if (!file || working || signal.aborted) return;
                         const saveLabel = nextFace === 0 ? 'Guardar y continuar' : 'Guardar vista de esta cara';
                         przIdentityOpenCrop(side, file, source, async (face, image) => {
                             await upload(new File([image], face + '.jpg', {type: 'image/jpeg'}), face, true);
                             if (nextFace !== -1 && !signal.aborted) {
                                 requestAnimationFrame(() => host.querySelector('[data-id-capture-step]')?.focus({preventScroll: true}));
                             }
-                        }, retake, saveLabel);
+                        }, retake, type ? saveLabel : null);
                     };
-                    fileInput.disabled = choose.disabled = paste.disabled = !type;
+                    fileInput.disabled = choose.disabled = paste.disabled = false;
                     choose.onclick = () => fileInput.click();
                     fileInput.onchange = () => {
                         openCrop(fileInput.files[0], 'archivo');
@@ -840,11 +841,11 @@ const init = () => {
                         cameraInput.type = 'file';
                         cameraInput.accept = 'image/*';
                         cameraInput.setAttribute('capture', 'environment');
-                        cameraInput.hidden = true;
-                        cameraInput.disabled = !type;
+                        cameraInput.className = 'przVisuallyHidden';
+                        cameraInput.tabIndex = -1;
+                        cameraInput.setAttribute('aria-hidden', 'true');
                         const takePhoto = button('Tomar foto', () => cameraInput.click());
                         takePhoto.className = 'przIdButton przIdCameraButton';
-                        takePhoto.disabled = !type;
                         takePhoto.setAttribute('aria-label', 'Tomar foto del ' + side);
                         cameraInput.onchange = () => {
                             openCrop(cameraInput.files[0], 'camara', () => cameraInput.click());
@@ -860,7 +861,7 @@ const init = () => {
                         frame.replaceChildren(thumbnail);
                         frame.onclick = () => documents.visualizar(id, latest.id);
                     } else {
-                        frame.disabled = !type;
+                        frame.disabled = false;
                         frame.onclick = () => (cameraInput ?? fileInput).click();
                     }
                     paste.onclick = () => {
@@ -868,7 +869,6 @@ const init = () => {
                         setMessage('Presiona Ctrl + V o ⌘ + V para pegar la captura.');
                     };
                     zone.onpaste = event => {
-                        if (!type) return;
                         const image = Array.from(event.clipboardData?.files || [])
                             .find(file => ['image/jpeg', 'image/png', 'image/webp'].includes(file.type));
                         if (!image) {
