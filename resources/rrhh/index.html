@@ -350,6 +350,9 @@ window.ExcelJS={Workbook:MiniWorkbook}; window.PRZZipReader=Zip;
 .przDocumentsModal{position:fixed;inset:0;z-index:12000;background:rgba(10,28,51,.73);display:flex;align-items:center;justify-content:center;padding:14px}
 .przDocumentsDialog{width:min(820px,100%);max-height:93vh;display:flex;flex-direction:column;background:white;border-radius:18px;box-shadow:0 18px 64px #041b3490;color:#203348;overflow:hidden}
 .przDocumentsDialog.przViewerDialog{width:min(1030px,100%)}
+.przDocumentsDialog.przCropDialog{display:grid;grid-template-rows:auto minmax(0,1fr) auto;max-height:100%;width:min(760px,100%)}
+.przCropDialog .przDocumentsContent{min-height:0;overflow-y:auto;overscroll-behavior-y:contain}
+.przCropDialog .przDocumentsFooter{background:#fff}
 .przDocumentsHeader{display:flex;align-items:start;justify-content:space-between;gap:10px;padding:18px 20px;border-bottom:1px solid #e0eaf2}
 .przDocumentsHeader h3{margin:0;font-size:19px;color:#143d61}
 .przDocumentsHeader p{margin:5px 0 0;font-size:12px;color:#657b90}
@@ -1202,6 +1205,12 @@ function przERPAfterRender(rows){
 .przIdCropTools{display:flex;flex-wrap:wrap;align-items:center;gap:9px}
 .przIdCropTools label{display:flex;align-items:center;gap:6px;flex:1;min-width:180px;font-size:12px;color:#435c75}
 .przIdCropTools input[type=range]{flex:1;min-width:85px}
+.przIdTouchPan{display:none}
+@media(any-pointer:coarse){
+    .przIdTouchPan{display:inline-flex;align-items:center}
+    .przIdCropPanel canvas{touch-action:pan-y pinch-zoom}
+    .przIdCropPanel canvas.przIdPanning{touch-action:none}
+}
 .przIdHelp{font-size:12px;color:#526981;line-height:1.55;margin:3px 0}
 .przIdStatus{font-size:12px;color:#265b87;min-height:20px;line-height:1.5}
 @media(max-width:720px){.przIdSides{grid-template-columns:1fr}.przIdSource .przDocUpload{grid-template-columns:1fr}.przIdPdfEntry strong{max-width:220px}}
@@ -1393,6 +1402,12 @@ function przERPAfterRender(rows){
     .przDocumentsDialog { max-height: calc(100dvh - 16px); }
     .przDocumentsHeader, .przDocumentsContent, .przDocumentsFooter { padding: 12px; }
     .przDocumentsFooter button, .przIdCropTools button { min-height: 44px; }
+    .przDocumentsModal.przCropModal { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+    .przDocumentsDialog.przCropDialog { max-height: calc(100dvh - 8px - max(8px, env(safe-area-inset-bottom))); }
+    .przCropDialog .przDocumentsFooter { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; }
+    .przCropDialog .przDocumentsFooter .primaryDocAction { grid-column: 1 / -1; }
+    .przCropDialog .przDocumentsFooter button { padding: 8px; }
+    .przCropDialog .przIdCropTools label { flex-basis: 100%; min-width: 0; }
     dialog#rrhhServerDialog { box-sizing: border-box; max-width: calc(100vw - 16px); max-height: 92dvh; padding: 14px; }
     dialog#rrhhServerDialog .rw-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     dialog#rrhhServerDialog input, dialog#rrhhServerDialog select, dialog#rrhhServerDialog textarea { font-size: 16px; }
@@ -1686,12 +1701,18 @@ function przIdentityOpenCrop(side,file,sourceKind,saveSide=przIdentitySaveSide,r
   const pdfSourceOptions=pdfOptions.map(d=>`<option value="${safe(d.id)}">PDF: ${safe(d.nombre)}</option>`).join('');
   const body=document.createElement('div');body.className='przIdCropPanel';body.innerHTML=`<p class="przIdHelp">Arrastra la imagen dentro del recuadro, mueve el control de tamaño o gírala. Procura incluir las cuatro esquinas y los datos completos. No se alterará ningún PDF original.</p><canvas width="960" height="605" aria-label="Editor de encuadre de cédula"></canvas><div class="przIdCropTools"><label>Escala <input type="range" id="przIdZoom" min="60" max="300" step="1" value="100"><span id="przIdZoomVal">100%</span></label><button class="przIdButton" type="button" id="przIdRotate">Girar 90°</button><button class="przIdButton" type="button" id="przIdReset">Restablecer</button></div><label class="przIdSourceSelect">Origen de esta vista <select id="przIdPdfFuente"><option value="">Imagen o captura independiente</option>${pdfSourceOptions}</select></label><div class="przIdStatus" id="przIdCropFeedback" role="status"></div>`;
   const retakeButton=retake?'<button type="button" id="przIdRetake">Repetir foto</button>':'';
-  const saveButton=saveLabel?'<button type="button" id="przIdSaveCrop" class="primaryDocAction">'+safe(saveLabel)+'</button>':'';
+  const saveButton='<button type="button" id="przIdSaveCrop" class="primaryDocAction"'+(saveLabel?'':' disabled')+'>'+safe(saveLabel||'Guardar vista de esta cara')+'</button>';
   const closeLabel=saveLabel?'Cancelar':'Cerrar vista previa';
   if(!saveLabel)body.querySelector('#przIdCropFeedback').textContent='La vista previa está disponible. Activa el tipo Cédula de identidad en el catálogo de RRHH para guardar la foto.';
   przDocModalShow(`Encuadrar ${przIdentitySideName(side)}`,'Imagen para el expediente interno',body,'<button type="button" data-doc-cancel>'+closeLabel+'</button>'+retakeButton+saveButton,true);
   if(retake) $('przIdRetake').onclick=()=>{przDocModalClose();retake();};
   const canvas=body.querySelector('canvas'),cx=canvas.getContext('2d',{alpha:false}),zoom=body.querySelector('#przIdZoom');
+  const pan=document.createElement('button');pan.type='button';pan.className='przIdButton przIdTouchPan';pan.textContent='Mover imagen';pan.setAttribute('aria-pressed','false');
+  body.querySelector('.przIdCropTools').append(pan);
+  pan.onclick=()=>{
+   const enabled=canvas.classList.toggle('przIdPanning');
+   pan.setAttribute('aria-pressed',String(enabled));pan.textContent=enabled?'Terminar de mover':'Mover imagen';
+  };
   let angle=0,k=1,dx=0,dy=0,drag=null;
   const dims=()=>angle%180===0?[image.width,image.height]:[image.height,image.width];
   const fitImage=fromCamera?Math.min:Math.max;
@@ -1702,13 +1723,14 @@ function przIdentityOpenCrop(side,file,sourceKind,saveSide=przIdentitySaveSide,r
    cx.strokeStyle='rgba(16,109,178,.9)';cx.lineWidth=5;cx.strokeRect(3,3,W-6,H-6);
   };
   const position=e=>{const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*canvas.width/r.width,y:(e.clientY-r.top)*canvas.height/r.height}};
-  canvas.addEventListener('pointerdown',e=>{e.preventDefault();const pt=position(e);drag={x:pt.x-dx,y:pt.y-dy};canvas.setPointerCapture(e.pointerId)});
+  canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!canvas.classList.contains('przIdPanning'))return;e.preventDefault();const pt=position(e);drag={x:pt.x-dx,y:pt.y-dy};canvas.setPointerCapture(e.pointerId)});
   canvas.addEventListener('pointermove',e=>{if(!drag)return;const pt=position(e);dx=pt.x-drag.x;dy=pt.y-drag.y;draw()});
   const stop=()=>{drag=null};canvas.addEventListener('pointerup',stop);canvas.addEventListener('pointercancel',stop);
   zoom.addEventListener('input',()=>{k=Number(zoom.value)/100;body.querySelector('#przIdZoomVal').textContent=zoom.value+'%';draw()});
   body.querySelector('#przIdRotate').addEventListener('click',()=>{angle=(angle+90)%360;dx=dy=0;draw()});
   body.querySelector('#przIdReset').addEventListener('click',()=>{angle=0;k=1;dx=dy=0;zoom.value='100';body.querySelector('#przIdZoomVal').textContent='100%';draw()});draw();
   $('przIdSaveCrop')?.addEventListener('click',async()=>{
+   if(!saveLabel)return;
    const btn=$('przIdSaveCrop'),feedback=body.querySelector('#przIdCropFeedback');btn.disabled=true;
    try{
     // Remover solamente el borde de ayuda del editor del JPEG guardado.
@@ -2334,14 +2356,17 @@ function przDocumentRender(p){
 function przDownloadBlob(blob,name,open=false){const href=URL.createObjectURL(blob);const a=document.createElement('a');a.href=href;if(open){a.target='_blank';a.rel='noopener noreferrer'}else a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(href),20000)}
 function przDocModalShow(title,subtitle,body,footer,viewer=false){
  const overlay=$('przDocumentsModal'),dialog=overlay.querySelector('.przDocumentsDialog');
+ const crop=body?.classList?.contains('przIdCropPanel')===true;
+ overlay.classList.toggle('przCropModal',crop);
+ dialog.classList.toggle('przCropDialog',crop);
  $('przDocumentsModalTitle').textContent=title;$('przDocumentsModalSubtitle').textContent=subtitle;
  $('przDocumentsModalContent').replaceChildren();if(typeof body==='string')$('przDocumentsModalContent').innerHTML=body;else $('przDocumentsModalContent').append(body);
- $('przDocumentsModalFooter').innerHTML=footer||'';dialog.classList.toggle('przViewerDialog',viewer);overlay.hidden=false;dialog.focus();
+ $('przDocumentsModalFooter').innerHTML=footer||'';dialog.classList.toggle('przViewerDialog',viewer);overlay.hidden=false;$('przDocumentsModalContent').scrollTop=0;dialog.focus({preventScroll:true});
 }
 function przDocModalClose(){if(przDocPreviewUrl){URL.revokeObjectURL(przDocPreviewUrl);przDocPreviewUrl=null} $('przDocumentsModal').hidden=true;$('przDocumentsModalContent').replaceChildren();$('przDocumentsModalContent').onclick=null;przDocPending=null}
 $('przDocumentsModalClose').addEventListener('click',przDocModalClose);
 $('przDocumentsModal').addEventListener('click',e=>{if(e.target===$('przDocumentsModal')||e.target.closest('[data-doc-cancel]'))przDocModalClose()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('przDocumentsModal').hidden){e.stopPropagation();przDocModalClose()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('przDocumentsModal').hidden){e.stopImmediatePropagation();przDocModalClose()}});
 function przDocQueueFiles(sec,files){
  const p=directoryProfiles.find(x=>x.id===currentEditorId);if(!p){$('przDocStatus').textContent='Primero guarda la persona y abre de nuevo su expediente.';return}
  if(directoryProvider!=='indexeddb'){alert('No se pueden almacenar archivos en este navegador.');return}
