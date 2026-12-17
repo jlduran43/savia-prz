@@ -633,6 +633,9 @@ body.przProfileOpen{overflow:hidden}
 #przRegisteredDocuments .przIdPdfOptions > summary{background:transparent;padding:10px 0;color:#19568e;font-weight:700}
 #przRegisteredDocuments .przIdPdfOptions > summary::after{content:"+"}
 #przRegisteredDocuments .przIdPdfOptions[open] > summary::after{content:"−"}
+#przRegisteredDocuments .przIdGuidedSides{grid-template-columns:minmax(0,1fr)}
+#przRegisteredDocuments .przIdSide[hidden]{display:none}
+#przRegisteredDocuments .przIdCameraButton{background:#195f98;border-color:#195f98;color:#fff}
 @media (max-width: 780px) {
     body.przRegisteredDocsOpen { overflow: visible; }
     body.przRegisteredDocsOpen .wrap { padding: 0; }
@@ -1670,7 +1673,7 @@ async function przIdentitySaveSide(side,blob,originalName,sourceKind,pdfSourceId
  const section=$('przDocCategories')?.querySelector('[data-doc-section="identidad"]');if(section)section.open=true;
  przIdentityToast(`${przIdentitySideName(side)} guardado para esta persona. Las vistas previas anteriores permanecen en el historial documental.`);
 }
-function przIdentityOpenCrop(side,file,sourceKind,saveSide=przIdentitySaveSide,retake=null){
+function przIdentityOpenCrop(side,file,sourceKind,saveSide=przIdentitySaveSide,retake=null,saveLabel='Guardar vista de esta cara'){
  const fromCamera=sourceKind==='camara';
  if(!file||!/^image\/(?:jpeg|png|webp|heic|heif)$/i.test(file.type||'')){alert('Selecciona una imagen que el navegador pueda abrir.');return;}
  if(file.size>PRZ_ID_MAX){alert('La imagen supera el límite de 18 MB.');return;}
@@ -1683,7 +1686,7 @@ function przIdentityOpenCrop(side,file,sourceKind,saveSide=przIdentitySaveSide,r
   const pdfSourceOptions=pdfOptions.map(d=>`<option value="${safe(d.id)}">PDF: ${safe(d.nombre)}</option>`).join('');
   const body=document.createElement('div');body.className='przIdCropPanel';body.innerHTML=`<p class="przIdHelp">Arrastra la imagen dentro del recuadro, mueve el control de tamaño o gírala. Procura incluir las cuatro esquinas y los datos completos. No se alterará ningún PDF original.</p><canvas width="960" height="605" aria-label="Editor de encuadre de cédula"></canvas><div class="przIdCropTools"><label>Escala <input type="range" id="przIdZoom" min="60" max="300" step="1" value="100"><span id="przIdZoomVal">100%</span></label><button class="przIdButton" type="button" id="przIdRotate">Girar 90°</button><button class="przIdButton" type="button" id="przIdReset">Restablecer</button></div><label class="przIdSourceSelect">Origen de esta vista <select id="przIdPdfFuente"><option value="">Imagen o captura independiente</option>${pdfSourceOptions}</select></label><div class="przIdStatus" id="przIdCropFeedback" role="status"></div>`;
   const retakeButton=retake?'<button type="button" id="przIdRetake">Repetir foto</button>':'';
-  przDocModalShow(`Encuadrar ${przIdentitySideName(side)}`,'Imagen para el expediente interno',body,'<button type="button" data-doc-cancel>Cancelar</button>'+retakeButton+'<button type="button" id="przIdSaveCrop" class="primaryDocAction">Guardar vista de esta cara</button>',true);
+  przDocModalShow(`Encuadrar ${przIdentitySideName(side)}`,'Imagen para el expediente interno',body,'<button type="button" data-doc-cancel>Cancelar</button>'+retakeButton+'<button type="button" id="przIdSaveCrop" class="primaryDocAction">'+safe(saveLabel)+'</button>',true);
   if(retake) $('przIdRetake').onclick=()=>{przDocModalClose();retake();};
   const canvas=body.querySelector('canvas'),cx=canvas.getContext('2d',{alpha:false}),zoom=body.querySelector('#przIdZoom');
   let angle=0,k=1,dx=0,dy=0,drag=null;
@@ -8616,4 +8619,4 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
 </script>
 
-<script src="/js/rrhh-trabajadores.js?v=22"></script>
+<script src="/js/rrhh-trabajadores.js?v=23"></script>

@@ -742,6 +742,22 @@ const init = () => {
                 const latestFaces = ['anverso', 'reverso'].map(side =>
                     records.filter(item => item.lado === side && przIdentityPic(item)).at(-1)
                 );
+                const hasTouch = window.matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+                const guided = hasTouch && window.matchMedia('(max-width: 1024px)').matches;
+                const nextFace = guided ? latestFaces.findIndex(face => !face) : -1;
+                if (guided) {
+                    const step = sides.querySelector('.przIdFormatLabel');
+                    step.textContent = nextFace === -1
+                        ? 'Anverso y reverso guardados'
+                        : `Paso ${nextFace + 1} de 2 · ${przIdentitySideName(nextFace === 0 ? 'anverso' : 'reverso')}`;
+                    step.dataset.idCaptureStep = '';
+                    step.tabIndex = -1;
+                    const help = sides.querySelector('.przIdHelp');
+                    help.textContent = nextFace === -1
+                        ? 'Revisa ambas caras. Puedes reemplazar una imagen o generar el PDF.'
+                        : 'Toma una foto o carga una imagen y revisa el encuadre antes de guardar.';
+                    sides.querySelector('.przIdSides').classList.toggle('przIdGuidedSides', nextFace !== -1);
+                }
                 if (type && latestFaces.every(Boolean)) {
                     const ids = latestFaces.map(item => item.id);
                     const generated = records.find(item => Array.isArray(item.caras)
@@ -793,19 +809,24 @@ const init = () => {
                     };
                 };
 
-                for (const side of ['anverso', 'reverso']) {
+                for (const [index, side] of ['anverso', 'reverso'].entries()) {
                     const region = details.querySelector(`[data-prz-id-side="${side}"]`);
+                    region.hidden = nextFace !== -1 && nextFace !== index;
                     const fileInput = region.querySelector('.przIdImageInput');
                     const choose = region.querySelector('[data-prz-id-choose]');
                     const paste = region.querySelector('[data-prz-id-paste]');
                     const zone = region.querySelector('.przIdPasteZone');
                     const frame = region.querySelector('.przIdFrame');
-                    const latest = records.filter(item => item.lado === side && przIdentityPic(item)).at(-1);
+                    const latest = latestFaces[index];
                     const openCrop = (file, source, retake = null) => {
                         if (!file || !type || working || signal.aborted) return;
+                        const saveLabel = nextFace === 0 ? 'Guardar y continuar' : 'Guardar vista de esta cara';
                         przIdentityOpenCrop(side, file, source, async (face, image) => {
                             await upload(new File([image], face + '.jpg', {type: 'image/jpeg'}), face, true);
-                        }, retake);
+                            if (nextFace !== -1 && !signal.aborted) {
+                                requestAnimationFrame(() => host.querySelector('[data-id-capture-step]')?.focus({preventScroll: true}));
+                            }
+                        }, retake, saveLabel);
                     };
                     fileInput.disabled = choose.disabled = paste.disabled = !type;
                     choose.onclick = () => fileInput.click();
@@ -813,8 +834,9 @@ const init = () => {
                         openCrop(fileInput.files[0], 'archivo');
                         fileInput.value = '';
                     };
-                    if (window.matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0) {
-                        const cameraInput = document.createElement('input');
+                    let cameraInput;
+                    if (hasTouch) {
+                        cameraInput = document.createElement('input');
                         cameraInput.type = 'file';
                         cameraInput.accept = 'image/*';
                         cameraInput.setAttribute('capture', 'environment');
@@ -839,7 +861,7 @@ const init = () => {
                         frame.onclick = () => documents.visualizar(id, latest.id);
                     } else {
                         frame.disabled = !type;
-                        frame.onclick = () => fileInput.click();
+                        frame.onclick = () => (cameraInput ?? fileInput).click();
                     }
                     paste.onclick = () => {
                         zone.focus();
