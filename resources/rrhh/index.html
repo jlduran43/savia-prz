@@ -749,9 +749,9 @@ let directoryRegisteredEnabled = false;
 function directoryUsesRegistered() {
  return directoryRegisteredEnabled && document.getElementById('directorySource').value === 'registered';
 }
-function directoryOpenProfile(id) {
+function directoryOpenProfile(id, section = 'ficha') {
  if (id.startsWith('rrhh:')) {
-  document.dispatchEvent(new CustomEvent('rrhh:open-worker', {detail: id.slice(5)}));
+  document.dispatchEvent(new CustomEvent('rrhh:open-worker', {detail: {id: id.slice(5), section}}));
   return;
  }
  directoryEditOpen(id);
@@ -958,8 +958,10 @@ function przERPSelect(id){
    ['Inicio', p.inicio ? przExecDisplayDate(p.inicio) : null],
    ['Término', p.termino ? przExecDisplayDate(p.termino) : p.tipoContrato === 'indefinido' ? 'Indefinido' : null],
    ['Situación actual', situacion],
-  ].map(([label,value])=>`<div class="przInspectorRow"><span>${label}</span><strong>${safe(value || '—')}</strong></div>`).join('')}</section>${przFichaProgress(p.avanceFicha)}<button type="button" class="przExecSmallLink">Ver ficha registrada →</button></div>`;
-  inspector.querySelector('button').onclick = () => directoryOpenProfile(id);
+  ].map(([label,value])=>`<div class="przInspectorRow"><span>${label}</span><strong>${safe(value || '—')}</strong></div>`).join('')}</section>${przFichaProgress(p.avanceFicha)}<section class="przInspectorSection"><button type="button" class="przExecSmallLink" data-registered-section="ficha">Ver ficha registrada →</button></section>${przRegisteredAdmin(p)}</div>`;
+  inspector.querySelectorAll('[data-registered-section]').forEach(button => {
+   button.onclick = () => directoryOpenProfile(id, button.dataset.registeredSection);
+  });
   return;
  }
  const esc=safe,docCount=(p.documentos||[]).length,dates=przExecContractDates(p);
@@ -971,6 +973,19 @@ function przERPSelect(id){
  document.getElementById('przERPInspector').innerHTML=`<div class="przInspectorHead"><button type="button" id="przERPPhotoProfile" class="przInspectorAvatar przInspectorPhotoButton" aria-label="Abrir expediente de ${esc(przName(p))}" title="Abrir expediente completo">${p.foto?`<img class="przAvatarImage" src="${esc(p.foto)}" alt="">`:`<span class="przAvatarFallback" aria-hidden="true">${esc(przInitials(p))}</span>`}</button><h3>${esc(przName(p))}</h3><div class="przInspectorRole">${esc(p.cargo||'Cargo o función por completar')}</div><div class="przInspectorTags">${przTypeChips(p)}<span class="przExecStatusTag ${status.kind}">${esc(status.label)}</span></div></div><div class="przInspectorBody"><section class="przInspectorSection"><h4 class="przInspectorTitle">Datos institucionales</h4>${info('Área',p.area||'Por asignar')}${info('Profesión',formacion)}${info('Jefatura directa',p.jefaturaDirecta||'Por asignar')}${info('Jornada',p.jornadaContractual||'Por verificar')}${przSeniorityDetails(p).eligible?info('Antigüedad (ref.)',przSeniorityDetails(p).label):''}${info('Inicio',dates.multi?'Consultar por vínculo':przExecDisplayDate(dates.inicio))}${info('Término',dates.multi?'Consultar por vínculo':przExecDisplayDate(dates.termino))}${info('Situación actual',situacion)}</section><section class="przInspectorSection"><h4 class="przInspectorTitle">Control administrativo</h4>${info('Verificado el',lastCheck)}<div class="przInspectorRow"><span>Documentación</span><strong><button type="button" class="przExecSmallLink" data-exec-tab="docs">${docCount} archivo(s) ›</button></strong></div>${alertHtml}</section></div>`;
  document.getElementById('przERPPhotoProfile').onclick=()=>directoryEditOpen(id);
  document.getElementById('przERPInspector').querySelectorAll('[data-exec-tab]').forEach(b=>b.addEventListener('click',()=>{directoryEditOpen(id);przShowTab(b.dataset.execTab)}));
+}
+function przRegisteredAdmin(profile) {
+ const missing = [];
+ if (!profile.jefaturaDirecta) missing.push('jefatura');
+ if (profile.modalidadInstitucional === 'ct' && !profile.jornadaContractual) missing.push('jornada');
+ const alerts = [];
+ if (missing.length) alerts.push('Completar ' + missing.join(' y '));
+ if (!profile.estadoVinculo || profile.estadoVinculo === 'por_verificar') alerts.push('Verificar estado contractual');
+ return `<section class="przInspectorSection"><h4 class="przInspectorTitle">Control administrativo</h4>
+  <div class="przInspectorRow"><span>Verificado el</span><strong>Pendiente</strong></div>
+  <div class="przInspectorRow"><span>Documentación</span><button type="button" class="przExecSmallLink" data-registered-section="docs">${safe(profile.documentCount)} archivo(s) ›</button></div>
+  ${alerts.length ? `<div class="przExecAlerts">${alerts.map(alert => `<button type="button" class="przExecAlert" data-registered-section="edit"><span class="przExecAlertIcon" aria-hidden="true">•</span><span class="przExecAlertText">${safe(alert)}</span><span class="przExecArrow" aria-hidden="true">›</span></button>`).join('')}</div>` : ''}
+ </section>`;
 }
 function przFichaProgress(avance) {
  if (!avance) return '';
@@ -8529,4 +8544,4 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
 </script>
 
-<script src="/js/rrhh-trabajadores.js?v=13"></script>
+<script src="/js/rrhh-trabajadores.js?v=14"></script>

@@ -435,14 +435,14 @@ const init = () => {
     return section;
  }
 
- function resultView(title, back) {
+ function resultView(title, back, backLabel = 'Volver al listado') {
     const host = q('rwList');
     f.hidden = true;
     host.hidden = false;
     q('rwTitle').textContent = title;
     msg('');
     const toolbar = resultElement('div', 'rw-results-toolbar');
-    if (back) toolbar.append(button('Volver al listado', back));
+    if (back) toolbar.append(button(backLabel, back));
     toolbar.append(button('Cerrar', () => d.close()));
     const body = resultElement('div', 'rw-results-body');
     host.replaceChildren(toolbar, body);
@@ -497,7 +497,7 @@ const init = () => {
     }
  }
 
- async function showDetail(id) {
+ async function showDetail(id, editOnOpen = false) {
     const body = resultView('Ficha del trabajador', () => showList(listPage));
     const loading = resultElement('p', 'rw-result-note', 'Cargando ficha…');
     loading.setAttribute('role', 'status');
@@ -506,6 +506,10 @@ const init = () => {
     const readable = value => value ? value.replaceAll('_', ' ').replace(/^./, letter => letter.toUpperCase()) : null;
     try {
         const {trabajador: worker} = await request(api + '/' + encodeURIComponent(id));
+        if (editOnOpen && body.isConnected && d.open) {
+            await openEdit(worker);
+            return;
+        }
         const edit = button('Editar ficha', () => openEdit(worker));
         edit.className = 'rw-primary';
         body.previousElementSibling.prepend(edit);
@@ -545,6 +549,105 @@ const init = () => {
     } catch (error) {
         loading.textContent = error.message;
         body.append(button('Reintentar', () => showDetail(id)));
+    }
+ }
+
+ async function showDocuments(id) {
+    const body = resultView('Documentación del trabajador', () => showDetail(id), 'Volver a la ficha');
+    const status = resultElement('p', 'rw-result-note', 'Cargando documentos…');
+    status.setAttribute('role', 'status');
+    body.append(status);
+    const documents = window.RrhhDocumentos;
+
+    try {
+        if (!documents) throw Error('No se pudo cargar el módulo de documentación.');
+        const types = await documents.tipos(id);
+        const list = resultElement('section', 'rw-result-list');
+
+        async function refreshDocuments() {
+            const files = await documents.listar(id);
+            list.replaceChildren(resultElement('h3', '', 'Archivos del trabajador'));
+            if (!files.length) list.append(resultElement('p', 'rw-result-note', 'Todavía no hay archivos guardados.'));
+            for (const file of files) {
+                const row = resultElement('div', 'rw-worker-row');
+                const info = resultElement('div');
+                info.append(resultElement('strong', '', file.nombre_original),
+                    resultElement('small', '', file.tipo_documento?.nombre || 'Documento'));
+                const actions = resultElement('div', 'rw-results-toolbar');
+                actions.append(button('Ver', () => documents.visualizar(id, file.id)),
+                    button('Descargar', () => documents.descargar(id, file.id)));
+                row.append(info, actions);
+                list.append(row);
+            }
+            document.dispatchEvent(new CustomEvent('rrhh:document-count', {detail: {id, count: files.length}}));
+        }
+
+        const upload = resultElement('form', 'rw-summary-card');
+        upload.append(resultElement('h3', '', 'Subir documentos'));
+        const fields = resultElement('div', 'rw-grid');
+        const type = document.createElement('select');
+        type.required = true;
+        type.add(new Option('Selecciona un tipo', ''));
+        for (const item of types) type.add(new Option(item.nombre, String(item.id)));
+        const files = document.createElement('input');
+        files.type = 'file';
+        files.multiple = true;
+        files.required = true;
+        files.accept = '.pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx';
+        const year = document.createElement('input');
+        year.type = 'number';
+        year.min = '1900';
+        year.max = '9999';
+        const month = document.createElement('select');
+        month.add(new Option('Selecciona un mes', ''));
+        const format = new Intl.DateTimeFormat('es-CL', {month: 'long'});
+        for (let index = 0; index < 12; index++) {
+            month.add(new Option(format.format(new Date(2024, index, 1)), String(index + 1)));
+        }
+        for (const [title, field] of [['Tipo de documento', type], ['Archivos', files], ['Año', year], ['Mes', month]]) {
+            const label = resultElement('label', '', title);
+            label.append(field);
+            fields.append(label);
+        }
+        const submit = resultElement('button', 'rw-primary', 'Subir archivos');
+        submit.type = 'submit';
+        upload.append(fields, submit);
+        type.addEventListener('change', () => {
+            year.required = month.required = Boolean(types.find(item => String(item.id) === type.value)?.requiere_periodo);
+        });
+        upload.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (submit.disabled) return;
+            submit.disabled = true;
+            status.textContent = 'Subiendo archivos…';
+            try {
+                const saved = await documents.subir({
+                    trabajadorId: id, tipoId: type.value, archivos: files.files, anio: year.value, mes: month.value,
+                    onProgress: (done, total) => { status.textContent = `Subiendo archivos (${done}/${total})…`; },
+                });
+                files.value = '';
+                status.textContent = `${saved.length} archivo(s) guardado(s).`;
+            } catch (error) {
+                status.textContent = error.message;
+            } finally {
+                try {
+                    await refreshDocuments();
+                } catch (error) {
+                    status.textContent += ' No se pudo actualizar la lista. ' + error.message;
+                }
+                submit.disabled = false;
+            }
+        });
+        await refreshDocuments();
+        status.textContent = '';
+        body.append(upload, list);
+        if (!types.length) {
+            submit.disabled = true;
+            status.textContent = 'No hay tipos de documento activos para cargar archivos.';
+        }
+    } catch (error) {
+        status.textContent = error.message;
+        body.append(button('Reintentar', () => showDocuments(id)));
     }
  }
  function prepareForm(title) {
@@ -665,7 +768,16 @@ const init = () => {
 
     document.addEventListener('rrhh:open-worker', event => {
         if (!d.open) d.showModal();
-        showDetail(event.detail);
+        const {id, section} = event.detail;
+        if (section === 'docs') showDocuments(id);
+        else showDetail(id, section === 'edit');
+    });
+    document.addEventListener('rrhh:document-count', event => {
+        const {id, count} = event.detail;
+        const profile = directoryRegisteredProfiles.find(item => item.id === 'rrhh:' + id);
+        if (!profile) return;
+        profile.documentCount = count;
+        if (directoryUsesRegistered()) directoryRender();
     });
     document.addEventListener('rrhh:worker-saved', loadDirectoryWorkers);
     source.addEventListener('change', () => {
