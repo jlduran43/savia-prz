@@ -44,6 +44,7 @@ const init = () => {
  #rrhhServerDialog .rw-calendar{margin-top:6px;padding:10px;border:1px solid #c5d5e8;border-radius:10px;background:#f8fbff}
  #rrhhServerDialog .rw-calendar-nav{display:grid;grid-template-columns:minmax(0,1fr) minmax(74px,.65fr);gap:6px}
  #rrhhServerDialog .rw-calendar-nav select{padding:6px}
+ #rrhhServerDialog .rw-calendar-hint{margin:6px 0 0;font-size:12px;color:#435d75}
  #rrhhServerDialog .rw-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin-top:7px;text-align:center}
  #rrhhServerDialog .rw-calendar-grid span{font-size:11px;padding:3px 0}
  #rrhhServerDialog .rw-calendar-grid button{padding:5px 0;min-width:0;background:white}
@@ -108,12 +109,35 @@ const init = () => {
 
     const days = document.createElement('div');
     days.className = 'rw-calendar-grid';
+    const hint = document.createElement('p');
+    hint.className = 'rw-calendar-hint';
+    hint.textContent = 'Elige el día para completar la fecha.';
     const fullDate = new Intl.DateTimeFormat('es-CL', {dateStyle: 'full'});
+
+    function isoDate(day) {
+        return [year.value.padStart(4, '0'), String(Number(month.value) + 1).padStart(2, '0'), String(day).padStart(2, '0')].join('-');
+    }
+
+    function applyDate(value) {
+        input.value = value;
+        input.dispatchEvent(new Event('change', {bubbles: true}));
+    }
+
+    function changeCalendarPeriod() {
+        if (input.value) {
+            const [, , day] = input.value.split('-').map(Number);
+            const lastDay = new Date(Number(year.value), Number(month.value) + 1, 0).getDate();
+            applyDate(isoDate(Math.min(day, lastDay)));
+        }
+        renderDays();
+    }
+
     function renderDays() {
         const currentYear = Number(year.value);
         const currentMonth = Number(month.value);
         const startingDay = (new Date(currentYear, currentMonth, 1).getDay() + 6) % 7;
         const totalDays = new Date(currentYear, currentMonth + 1, 0).getDate();
+        hint.hidden = Boolean(input.value);
         days.replaceChildren();
         for (const weekday of ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do']) {
             const cell = document.createElement('span');
@@ -122,10 +146,9 @@ const init = () => {
         }
         for (let index = 0; index < startingDay; index++) days.append(document.createElement('span'));
         for (let day = 1; day <= totalDays; day++) {
-            const iso = [currentYear, String(currentMonth + 1).padStart(2, '0'), String(day).padStart(2, '0')].join('-');
+            const iso = isoDate(day);
             const dateButton = button(String(day), () => {
-                input.value = iso;
-                input.dispatchEvent(new Event('change', {bubbles: true}));
+                applyDate(iso);
                 close();
                 input.focus();
             });
@@ -138,8 +161,8 @@ const init = () => {
         calendar.hidden = true;
         toggle.setAttribute('aria-expanded', 'false');
     }
-    month.addEventListener('change', renderDays);
-    year.addEventListener('change', renderDays);
+    month.addEventListener('change', changeCalendarPeriod);
+    year.addEventListener('change', changeCalendarPeriod);
     calendar.addEventListener('keydown', event => {
         if (event.key !== 'Escape') return;
         event.preventDefault();
@@ -148,7 +171,7 @@ const init = () => {
         toggle.focus();
     });
     navigation.append(month, year);
-    calendar.append(navigation, days);
+    calendar.append(navigation, hint, days);
     wrapper.append(label, toggle, calendar);
     return wrapper;
  }
@@ -261,7 +284,21 @@ const init = () => {
     summary.replaceChildren(...sections.filter(Boolean));
  }
  function showStep(i){step=i;d.querySelectorAll('.rw-calendar-toggle[aria-expanded="true"]').forEach(toggle=>toggle.click());conditional();panels.forEach((p,j)=>p.hidden=j!==i);q('rwNav').replaceChildren(...names.map((n,j)=>{const s=document.createElement('span');s.textContent=(j+1)+'. '+n;if(j===i)s.className='active';return s;}));q('rwBack').hidden=i===0;q('rwNext').hidden=i===3;q('rwSave').hidden=i!==3;if(i===3)renderSummary();}
- function valid(i){for(const e of panels[i].querySelectorAll('input,select,textarea'))if(!e.disabled&&!e.checkValidity()){showStep(i);e.reportValidity();return false;}return true;}
+ function valid(i) {
+    for (const field of panels[i].querySelectorAll('input,select,textarea')) {
+        if (field.disabled || field.checkValidity()) continue;
+        const label = field.labels?.[0]?.textContent.trim() || 'este campo';
+        showStep(i);
+        msg(field.type === 'email'
+            ? 'Ingresa una dirección de correo válida.'
+            : field.type === 'date'
+                ? 'Ingresa una fecha válida para ' + label.toLowerCase() + '.'
+                : 'Revisa el valor de «' + label + '».');
+        field.focus();
+        return false;
+    }
+    return true;
+ }
  async function request(url,opts={}){const headers={'Accept':'application/json',...opts.headers};const meta=document.querySelector('meta[name="csrf-token"]');const cookie=document.cookie.split('; ').find(x=>x.startsWith('XSRF-TOKEN='));if(meta?.content)headers['X-CSRF-TOKEN']=meta.content;else if(cookie)headers['X-XSRF-TOKEN']=decodeURIComponent(cookie.slice(11));const res=await fetch(url,{...opts,headers,credentials:'same-origin',cache:'no-store'});const data=await res.json().catch(()=>null);if(!res.ok||!data||res.redirected){const e=new Error(data?.errors?Object.values(data.errors).flat().join('\n'):res.status===419?'Sesión vencida. Recarga SAVIA PRZ.':res.status===403?'No tienes permiso para gestionar trabajadores.':`Error HTTP ${res.status}. Verifica la sesión y las rutas.`);e.fields=data?.errors||{};throw e;}return data;}
  async function loadUsers(){const select=el('usuario_id');select.disabled=true;try{users=await request('/rrhh/usuarios');if(!Array.isArray(users))throw Error('Formato de usuarios inesperado');select.replaceChildren(new Option('Registro manual (sin usuario)',''),...users.map(u=>new Option([u.nombre||u.name,u.apellido_paterno,u.apellido_materno].filter(Boolean).join(' '),String(u.id))));}catch(e){msg('No se pudo cargar usuarios. Puedes registrar manualmente. '+e.message);}finally{select.disabled=false;}}
  el('usuario_id').addEventListener('change', () => {

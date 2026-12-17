@@ -17,6 +17,47 @@ use Illuminate\Validation\ValidationException;
 
 class RrhhTrabajadorController extends Controller
 {
+    private const MENSAJES_VALIDACION = [
+        'string' => 'Ingresa texto en el campo :attribute.',
+        'integer' => 'Ingresa un número entero en el campo :attribute.',
+        'boolean' => 'El campo :attribute debe ser verdadero o falso.',
+        'max.string' => 'El campo :attribute admite hasta :max caracteres.',
+        'max.numeric' => 'El campo :attribute debe ser menor o igual a :max.',
+        'min.numeric' => 'El campo :attribute debe ser mayor o igual a :min.',
+        'in' => 'Selecciona una opción válida para :attribute.',
+        'email' => 'Ingresa una dirección de correo válida.',
+        'exists' => 'Selecciona un valor existente para :attribute.',
+        'date_format' => 'Ingresa una fecha válida para :attribute.',
+        'fecha_nacimiento.before_or_equal' => 'La fecha de nacimiento no puede ser posterior a hoy.',
+        'fecha_ingreso.after_or_equal' => 'La fecha de ingreso debe ser igual o posterior a la fecha de nacimiento.',
+        'fecha_inicio.after_or_equal' => 'La fecha de inicio contractual debe ser igual o posterior a la fecha de ingreso.',
+        'fecha_termino.after_or_equal' => 'La fecha de término contractual debe ser igual o posterior a la fecha de inicio contractual.',
+        'fecha_desvinculacion.after_or_equal' => 'La fecha de desvinculación debe ser igual o posterior a la fecha de inicio contractual.',
+    ];
+
+    private const NOMBRES_CAMPOS = [
+        'usuario_id' => 'usuario SAVIA',
+        'apellido_paterno' => 'primer apellido',
+        'apellido_materno' => 'segundo apellido',
+        'fecha_nacimiento' => 'fecha de nacimiento',
+        'fecha_ingreso' => 'fecha de ingreso',
+        'fecha_inicio' => 'fecha de inicio contractual',
+        'fecha_termino' => 'fecha de término contractual',
+        'fecha_desvinculacion' => 'fecha de desvinculación',
+        'email' => 'correo institucional',
+        'telefono' => 'teléfono institucional',
+        'formacion' => 'profesión o formación',
+        'observacion' => 'observación interna',
+        'tipo_contrato' => 'modalidad de contrato',
+        'tipo_jornada' => 'jornada laboral',
+        'detalle_part_time' => 'detalle de jornada parcial',
+        'otra_jornada' => 'especificación de jornada',
+        'area' => 'área de desempeño',
+        'numero_dependientes' => 'número de personas a cargo',
+        'estado_vinculo' => 'estado contractual',
+        'situacion_administrativa' => 'situación administrativa',
+    ];
+
     /*
     |--------------------------------------------------------------------------
     | Autorizar acceso
@@ -184,14 +225,11 @@ class RrhhTrabajadorController extends Controller
             ],
 
         ], [
-            'rut.required' => 'Debes ingresar el RUT.',
+            ...self::MENSAJES_VALIDACION,
             'rut.regex' => 'Ingresa el RUT completo, incluido el dígito verificador. Ejemplo: 12.345.678-5.',
             'rut.unique' => 'Ya existe un trabajador con este RUT.',
-            'nombres.required' => 'Debes ingresar los nombres.',
-            'apellido_paterno.required' => 'Debes ingresar el primer apellido.',
             'usuario_id.unique' => 'Este usuario ya tiene una ficha laboral.',
-            'fecha_ingreso.required' => 'Debes ingresar la fecha de ingreso.',
-        ]);
+        ], self::NOMBRES_CAMPOS);
 
         if (isset($datos['rut']) && ! $this->rutValido($datos['rut'])) {
 
@@ -330,7 +368,7 @@ class RrhhTrabajadorController extends Controller
                 Rule::when($request->filled('fecha_inicio'), 'after_or_equal:fecha_inicio'),
             ],
 
-        ]);
+        ], self::MENSAJES_VALIDACION, self::NOMBRES_CAMPOS);
 
         $area = isset($datos['area'])
             ? RrhhArea::query()->where('activo', true)->where('nombre', $datos['area'])->first()
@@ -430,7 +468,7 @@ class RrhhTrabajadorController extends Controller
         $request->validate([
             'buscar' => ['nullable', 'string', 'max:150'],
             'activo' => ['nullable', 'boolean'],
-        ]);
+        ], self::MENSAJES_VALIDACION, self::NOMBRES_CAMPOS);
 
         $buscar = trim(
             (string) $request->input('buscar', '')
