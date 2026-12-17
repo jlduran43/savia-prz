@@ -29,6 +29,7 @@ window.RrhhDocumentos = (() => {
         const response = await fetch(url, {
             ...options,
             credentials: 'same-origin',
+            cache: 'no-store',
 
             headers: {
                 'Accept': 'application/json',
@@ -36,6 +37,10 @@ window.RrhhDocumentos = (() => {
                 ...(options.headers || {})
             }
         });
+
+        if (response.redirected || response.status === 401 || response.status === 419) {
+            throw new Error('La sesión venció. Vuelve a iniciar sesión en SAVIA.');
+        }
 
         const data = await response.json().catch(() => ({}));
 
@@ -171,6 +176,9 @@ window.RrhhDocumentos = (() => {
                     }
                 );
 
+                if (!Array.isArray(data.documentos) || !data.documentos.length) {
+                    throw new Error('SAVIA no confirmó el guardado de este archivo.');
+                }
                 guardados.push(...data.documentos);
 
                 if (typeof onProgress === 'function') {

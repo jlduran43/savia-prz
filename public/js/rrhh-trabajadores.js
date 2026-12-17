@@ -630,7 +630,10 @@ const init = () => {
         if (signal.aborted) return;
         const groups = PRZ_DOCUMENT_SECTIONS.map(section => ({...section, types: [], files: []}));
         const fallback = groups.find(section => section.key === 'otros') || groups.at(-1);
-        const groupByCode = code => groups.find(section => section.tipos.includes(typeCodes[code] || code)) || fallback;
+        const groupByCode = code => {
+            const key = String(code ?? '').trim().toLowerCase();
+            return groups.find(section => section.tipos.includes(typeCodes[key] || key)) || fallback;
+        };
         for (const type of types) groupByCode(type.codigo).types.push(type);
 
         function renderFile(file) {
@@ -653,7 +656,7 @@ const init = () => {
             const host = resultElement('div');
             host.style.display = 'contents';
             library.append(host);
-            const type = types.find(item => ['cedula_identidad', 'identidad'].includes(item.codigo));
+            const type = group.types[0];
             let working = false;
 
             function refresh() {
@@ -673,7 +676,9 @@ const init = () => {
                     }
                     return {
                         id: file.id, nombre: file.nombre_original, mime: file.mime_type, size: file.tamano,
-                        fecha: info.fecha, lado: info.lado, caras: info.caras,
+                        fecha: info.fecha,
+                        lado: info.lado || file.nombre_original?.match(/^(anverso|reverso)\.jpe?g$/i)?.[1]?.toLowerCase(),
+                        caras: info.caras,
                     };
                 });
                 host.innerHTML = przIdentitySectionHtml(group, records, profile ?? {}, modality, previous?.open ? ' open' : '');
@@ -721,7 +726,7 @@ const init = () => {
                     working = true;
                     setMessage('Guardando documento…');
                     try {
-                        await documents.subir({
+                        const saved = await documents.subir({
                             trabajadorId: id,
                             tipoId: type.id,
                             archivos: [file],
@@ -730,8 +735,12 @@ const init = () => {
                                 ...(faces ? {caras: faces} : {}),
                             }),
                         });
-                        await refreshDocuments();
-                        setMessage('Documento guardado.');
+                        if (signal.aborted) return;
+                        // La confirmación de carga ya contiene la imagen persistida.
+                        refreshVersion++;
+                        const savedIds = new Set(saved.map(record => record.id));
+                        updateDocumentGroups([...saved, ...listedDocuments.filter(record => !savedIds.has(record.id))]);
+                        setMessage(side === 'pdf' ? 'PDF guardado.' : `${przIdentitySideName(side)} guardado en la ficha.`);
                     } catch (error) {
                         setMessage(error.message);
                         if (reportInCrop) throw error;
@@ -857,6 +866,9 @@ const init = () => {
                     if (latest) {
                         const thumbnail = document.createElement('img');
                         thumbnail.alt = przIdentitySideName(side);
+                        thumbnail.addEventListener('error', () => {
+                            frame.replaceChildren(resultElement('span', 'przIdPlaceholder', 'Imagen guardada. Pulsa para abrirla.'));
+                        }, {once: true});
                         thumbnail.src = '/rrhh-documentos/' + encodeURIComponent(id) + '/' + encodeURIComponent(latest.id) + '/preview';
                         frame.replaceChildren(thumbnail);
                         frame.onclick = () => documents.visualizar(id, latest.id);
@@ -996,15 +1008,25 @@ const init = () => {
 
         const renderGroups = groups.map(renderCategory);
         let refreshVersion = 0;
+        let listedDocuments = [];
+
+        function updateDocumentGroups(files) {
+            listedDocuments = files;
+            for (const group of groups) group.files = [];
+            for (const file of files) {
+                const code = file.tipo_documento?.codigo ?? types.find(type => String(type.id) === String(file.tipo_documento_id))?.codigo;
+                groupByCode(code).files.push(file);
+            }
+            renderGroups.forEach(render => render());
+            document.dispatchEvent(new CustomEvent('rrhh:document-count', {detail: {id, count: files.length}}));
+            if (!panel.hidden) counter.textContent = ' · ' + files.length;
+        }
+
         async function refreshDocuments() {
             const version = ++refreshVersion;
             const files = await documents.listar(id);
             if (signal.aborted || version !== refreshVersion || !library.isConnected) return;
-            for (const group of groups) group.files = [];
-            for (const file of files) groupByCode(file.tipo_documento?.codigo).files.push(file);
-            renderGroups.forEach(render => render());
-            document.dispatchEvent(new CustomEvent('rrhh:document-count', {detail: {id, count: files.length}}));
-            if (!panel.hidden) counter.textContent = ' · ' + files.length;
+            updateDocumentGroups(files);
         }
 
         await refreshDocuments();

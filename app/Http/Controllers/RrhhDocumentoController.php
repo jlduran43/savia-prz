@@ -374,15 +374,18 @@ class RrhhDocumentoController extends Controller
 
         $this->auditar($documento, 'VISUALIZACION');
 
-        return response()->file(
-            $disk->path($documento->ruta_archivo),
-            [
-                'Content-Type' => $documento->mime_type,
-                'Content-Disposition' => 'inline',
-                'X-Content-Type-Options' => 'nosniff',
-                'Cache-Control' => 'private, no-store',
-            ]
-        );
+        $headers = [
+            'Content-Type' => $documento->mime_type,
+            'Content-Disposition' => 'inline',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+        ];
+
+        if ($documento->mime_type !== 'application/pdf') {
+            return $disk->response($documento->ruta_archivo, $documento->nombre_original, $headers);
+        }
+
+        return response()->file($disk->path($documento->ruta_archivo), $headers);
     }
 
     /*
