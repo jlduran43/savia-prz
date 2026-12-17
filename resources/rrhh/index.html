@@ -627,18 +627,41 @@ window.ExcelJS={Workbook:MiniWorkbook}; window.PRZZipReader=Zip;
 .przProfilePage .przDossierPanel{padding:18px 0 30px}
 .przProfilePage .dirEditorFields{grid-template-columns:repeat(2,minmax(0,1fr));max-width:1100px}
 body.przProfileOpen{overflow:hidden}
-#dirEditorOverlay.rrhh-documentos-abiertos .dirEditor > :not(.przProfilePageNav, #dirEditorTitle, #przDossierTabs, #przRegisteredDocuments){display:none!important}
+#dirEditorOverlay.rrhh-documentos-abiertos .dirEditor > :not(.przProfilePageNav, #przDossierTabs, #przRegisteredDocuments){display:none!important}
 #dirEditorOverlay.rrhh-documentos-abiertos #przDossierTabs [data-dtab]:not([data-dtab="docs"]){display:none}
-#przRegisteredDocuments{display:grid;gap:14px}
+#dirEditorOverlay.rrhh-documentos-abiertos #przDossierTabs button.on{background:#18533f;border-color:#18533f}
+#przRegisteredDocuments{
+ --prz-doc-green:#18533f;
+ --prz-doc-deep:#103e2d;
+ --prz-doc-border:#dce8df;
+ --prz-doc-tint:#edf4ee;
+ display:grid;gap:14px;width:min(100%,960px);margin:0 auto;padding:clamp(14px,3vw,28px);
+ background:#fff;color:#23342b;border:1px solid var(--prz-doc-border);box-shadow:0 6px 28px #152d2118;
+ font-family:Aptos,Calibri,'Segoe UI',sans-serif;
+}
 #przRegisteredDocuments[hidden]{display:none}
-#przRegisteredDocuments .rw-summary-card,#przRegisteredDocuments .rw-result-list{padding:16px;border:1px solid #dce6f0;border-radius:12px;background:#f8fbff}
-#przRegisteredDocuments .rw-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;margin-bottom:12px}
-#przRegisteredDocuments .rw-grid label{display:grid;gap:5px}
-#przRegisteredDocuments .rw-worker-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;border-top:1px solid #dce6f0;padding:10px 0}
+#przRegisteredDocuments .prz-doc-heading{display:flex;align-items:center;flex-wrap:wrap;gap:14px;padding-bottom:12px;border-bottom:2px solid var(--prz-doc-green)}
+#przRegisteredDocuments .prz-doc-heading img{width:72px;height:56px;object-fit:contain}
+#przRegisteredDocuments .prz-doc-heading div{flex:1;min-width:min(100%,200px)}
+#przRegisteredDocuments .prz-doc-heading h2{margin:0;color:var(--prz-doc-deep)}
+#przRegisteredDocuments .prz-doc-heading p{margin:4px 0 0}
+#przRegisteredDocuments .rw-results-body{display:grid;gap:12px}
+#przRegisteredDocuments .rw-result-note{margin:0;padding:8px 12px;color:var(--prz-doc-deep);background:var(--prz-doc-tint)}
+#przRegisteredDocuments .rw-result-note:empty{display:none}
+#przRegisteredDocuments .rw-summary-card,#przRegisteredDocuments .rw-result-list{border:1px solid var(--prz-doc-border);border-radius:6px;background:#f8fbf9;overflow:hidden}
+#przRegisteredDocuments .rw-summary-card h3,#przRegisteredDocuments .rw-result-list h3{margin:0;padding:7px 12px;text-align:center;font-size:15px;background:var(--prz-doc-deep);color:#fff}
+#przRegisteredDocuments .rw-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));margin:12px;border:1px solid var(--prz-doc-border);border-radius:5px;overflow:hidden}
+#przRegisteredDocuments .rw-grid label{display:grid;gap:5px;padding:8px 12px;background:var(--prz-doc-tint);color:var(--prz-doc-deep);font-weight:700}
+#przRegisteredDocuments .rw-grid input,#przRegisteredDocuments .rw-grid select{width:100%;min-width:0;padding:7px;border:1px solid #bdd1c3;border-radius:5px;background:#fff;color:#23342b;font:inherit;font-weight:400}
+#przRegisteredDocuments .rw-worker-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;border-top:1px solid var(--prz-doc-border);padding:10px 12px;overflow-wrap:anywhere}
+#przRegisteredDocuments .rw-worker-row:nth-child(even){background:var(--prz-doc-tint)}
 #przRegisteredDocuments .rw-worker-row small{display:block}
 #przRegisteredDocuments .rw-results-toolbar{display:flex;gap:8px;flex-wrap:wrap}
-#przRegisteredDocuments button{padding:8px 12px;border:1px solid #c5d5e8;border-radius:8px;background:#fff;color:#18334e;cursor:pointer}
-#przRegisteredDocuments .rw-primary{background:#176b45;color:#fff}
+#przRegisteredDocuments button{padding:7px 10px;border:1px solid #bdd1c3;border-radius:7px;background:#fff;color:#164831;cursor:pointer}
+#przRegisteredDocuments button:hover{background:#eff6f0}
+#przRegisteredDocuments button:focus-visible,#przRegisteredDocuments input:focus-visible,#przRegisteredDocuments select:focus-visible{outline:2px solid #bca56e;outline-offset:2px}
+#przRegisteredDocuments .rw-primary{margin:0 12px 12px;background:var(--prz-doc-green);border-color:var(--prz-doc-green);color:#fff}
+#przRegisteredDocuments .rw-primary:hover{background:var(--prz-doc-deep)}
 @media(max-width:700px){.przProfilePage .dirEditorFields{grid-template-columns:1fr}.przProfilePageNav{align-items:flex-start;flex-direction:column}.przProfilePage .dirEditor{padding:16px}}
 </style>
 
@@ -8564,4 +8587,4 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
 </script>
 
-<script src="/js/rrhh-trabajadores.js?v=15"></script>
+<script src="/js/rrhh-trabajadores.js?v=16"></script>

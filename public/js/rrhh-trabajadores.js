@@ -563,9 +563,16 @@ const init = () => {
         showDetail(id);
     });
     const body = resultElement('div', 'rw-results-body');
-    panel.replaceChildren(back, body);
+    const heading = resultElement('header', 'prz-doc-heading');
+    const logo = document.createElement('img');
+    logo.src = '/images/logo-prz.png';
+    logo.alt = 'PRZ';
+    const title = resultElement('div');
+    title.append(resultElement('h2', '', 'Documentación del trabajador'));
+    if (profile) title.append(resultElement('p', '', przName(profile)));
+    heading.append(logo, title, back);
+    panel.replaceChildren(heading, body);
     panel.hidden = false;
-    document.getElementById('dirEditorTitle').textContent = profile ? przName(profile) : 'Documentación del trabajador';
     counter.textContent = ' · ' + (profile?.documentCount ?? 0);
     overlay.classList.add('rrhh-documentos-abiertos');
     overlay.hidden = false;
