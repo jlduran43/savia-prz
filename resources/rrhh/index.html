@@ -1629,14 +1629,15 @@ async function przIdentitySaveSide(side,blob,originalName,sourceKind,pdfSourceId
  const section=$('przDocCategories')?.querySelector('[data-doc-section="identidad"]');if(section)section.open=true;
  przIdentityToast(`${przIdentitySideName(side)} guardado para esta persona. Las vistas previas anteriores permanecen en el historial documental.`);
 }
-function przIdentityOpenCrop(side,file,sourceKind){
+function przIdentityOpenCrop(side,file,sourceKind,saveSide=przIdentitySaveSide){
  if(!file||!/^image\/(?:jpeg|png|webp)$/i.test(file.type||'')){alert('Selecciona una imagen JPG, PNG o WebP.');return;}
  if(file.size>PRZ_ID_MAX){alert('La imagen supera el límite de 18 MB.');return;}
  const imageUrl=URL.createObjectURL(file),image=new Image();
  image.onerror=()=>{URL.revokeObjectURL(imageUrl);alert('No se pudo abrir esta imagen.');};
  image.onload=()=>{
   URL.revokeObjectURL(imageUrl);
-  const owner=directoryProfiles.find(x=>x.id===currentEditorId), pdfOptions=(owner?.documentos||[]).filter(d=>d.tipo==='identidad'&&przIdentityPdf(d));
+  const owner=saveSide===przIdentitySaveSide?directoryProfiles.find(x=>x.id===currentEditorId):null;
+  const pdfOptions=(owner?.documentos||[]).filter(d=>d.tipo==='identidad'&&przIdentityPdf(d));
   const pdfSourceOptions=pdfOptions.map(d=>`<option value="${safe(d.id)}">PDF: ${safe(d.nombre)}</option>`).join('');
   const body=document.createElement('div');body.className='przIdCropPanel';body.innerHTML=`<p class="przIdHelp">Arrastra la imagen dentro del recuadro, mueve el control de tamaño o gírala. Procura incluir las cuatro esquinas y los datos completos. No se alterará ningún PDF original.</p><canvas width="960" height="605" aria-label="Editor de encuadre de cédula"></canvas><div class="przIdCropTools"><label>Escala <input type="range" id="przIdZoom" min="60" max="300" step="1" value="100"><span id="przIdZoomVal">100%</span></label><button class="przIdButton" type="button" id="przIdRotate">Girar 90°</button><button class="przIdButton" type="button" id="przIdReset">Restablecer</button></div><label class="przIdSourceSelect">Origen de esta vista <select id="przIdPdfFuente"><option value="">Imagen o captura independiente</option>${pdfSourceOptions}</select></label><div class="przIdStatus" id="przIdCropFeedback" role="status"></div>`;
   przDocModalShow(`Encuadrar ${przIdentitySideName(side)}`,'Imagen para el expediente interno',body,'<button type="button" data-doc-cancel>Cancelar</button><button type="button" id="przIdSaveCrop" class="primaryDocAction">Guardar vista de esta cara</button>',true);
@@ -1664,7 +1665,7 @@ function przIdentityOpenCrop(side,file,sourceKind){
     const tc=target.getContext('2d',{alpha:false}),[rw,rh]=dims(),scale=Math.max(target.width/rw,target.height/rh)*k;
     tc.fillStyle='#fff';tc.fillRect(0,0,target.width,target.height);tc.save();tc.translate(target.width/2+dx*target.width/canvas.width,target.height/2+dy*target.height/canvas.height);tc.rotate(angle*Math.PI/180);tc.scale(scale,scale);tc.drawImage(image,-image.width/2,-image.height/2);tc.restore();
     const out=await new Promise(resolve=>target.toBlob(resolve,'image/jpeg',.94));if(!out)throw Error('No se pudo generar la vista JPEG.');
-    await przIdentitySaveSide(side,out,file.name,sourceKind,body.querySelector('#przIdPdfFuente')?.value||null);przDocModalClose();
+    await saveSide(side,out,file.name,sourceKind,body.querySelector('#przIdPdfFuente')?.value||null);przDocModalClose();
    }catch(err){feedback.textContent='No se pudo guardar: '+err.message;btn.disabled=false;}
   });
  };
@@ -8555,4 +8556,4 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
 </script>
 
-<script src="/js/rrhh-trabajadores.js?v=17"></script>
+<script src="/js/rrhh-trabajadores.js?v=19"></script>

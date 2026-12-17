@@ -645,7 +645,173 @@ const init = () => {
             return card;
         }
 
+        function renderIdentity(group) {
+            const host = resultElement('div');
+            host.style.display = 'contents';
+            library.append(host);
+            const type = group.types.find(item => item.codigo === 'cedula_identidad' || item.codigo === 'identidad');
+            let working = false;
+
+            function refresh() {
+                const previous = host.querySelector('details');
+                const modality = previous?.querySelector('.przDocModality')?.value || 'general';
+                const date = previous?.querySelector('.przDocDate')?.value || '';
+                const records = [...group.files].reverse().map(file => {
+                    let info = {};
+                    const prefix = 'SAVIA_CEDULA:';
+                    if (file.observaciones?.startsWith(prefix)) {
+                        try {
+                            info = JSON.parse(file.observaciones.slice(prefix.length)) || {};
+                        } catch {
+                            info = {};
+                        }
+                    }
+                    return {
+                        id: file.id, nombre: file.nombre_original, mime: file.mime_type, size: file.tamano,
+                        fecha: info.fecha, lado: info.lado,
+                    };
+                });
+                host.innerHTML = przIdentitySectionHtml(group, records, profile ?? {}, modality, previous?.open ? ' open' : '');
+                const details = host.firstElementChild;
+                const feedback = details.querySelector('.przIdStatus');
+                feedback.removeAttribute('id');
+                const dateField = details.querySelector('.przDocDate');
+                dateField.value = date;
+                details.querySelector('.przIdNotice').innerHTML = '<strong>Expediente reservado.</strong> Guarda solo lo indispensable para una finalidad laboral justificada. El PDF original y las capturas se almacenan por separado. Un recorte es solo una vista de consulta y no constituye validación del Registro Civil.';
+                const unassigned = details.querySelector('.przIdLegacy');
+                if (unassigned) {
+                    const container = unassigned.parentElement;
+                    container.querySelector('.przIdHelp').textContent = 'Imágenes guardadas sin una cara identificada.';
+                    unassigned.replaceWith(...group.files
+                        .filter(file => records.some(record => record.id === file.id && przIdentityPic(record) && !['anverso', 'reverso'].includes(record.lado)))
+                        .map(renderFile));
+                }
+
+                const uploadPDF = details.querySelector('[data-doc-upload="identidad"]');
+                const pdfInput = details.querySelector('.przDocFile');
+                pdfInput.disabled = uploadPDF.disabled = !type;
+                const setMessage = message => {
+                    const status = host.querySelector('.przIdStatus');
+                    if (status) status.textContent = message;
+                };
+
+                async function upload(file, side, reportInCrop = false) {
+                    if (!file || !type || working) return;
+                    const supported = side === 'pdf' ? /\.pdf$/i : /\.(jpe?g|png)$/i;
+                    if (!supported.test(file.name)) {
+                        setMessage(side === 'pdf' ? 'Selecciona un archivo PDF.' : 'Selecciona una imagen JPG o PNG.');
+                        return;
+                    }
+                    working = true;
+                    setMessage('Guardando documento…');
+                    try {
+                        await documents.subir({
+                            trabajadorId: id,
+                            tipoId: type.id,
+                            archivos: [file],
+                            observaciones: 'SAVIA_CEDULA:' + JSON.stringify({
+                                lado: side, fecha: dateField.value, modalidad: details.querySelector('.przDocModality').value,
+                            }),
+                        });
+                        await refreshDocuments();
+                        setMessage('Documento guardado.');
+                    } catch (error) {
+                        setMessage(error.message);
+                        if (reportInCrop) throw error;
+                    } finally {
+                        working = false;
+                    }
+                }
+
+                uploadPDF.onclick = () => {
+                    const file = pdfInput.files[0];
+                    if (!file) {
+                        setMessage('Selecciona el PDF original.');
+                        return;
+                    }
+                    przDocModalShow('Revisar PDF original', 'Cédula de identidad', resultElement('p', '', file.name),
+                        '<button type="button" data-doc-cancel>Cancelar</button><button type="button" id="rrhhConfirmIdentityPdf" class="primaryDocAction">Confirmar y guardar</button>');
+                    document.getElementById('rrhhConfirmIdentityPdf').onclick = () => {
+                        przDocModalClose();
+                        upload(file, 'pdf');
+                    };
+                };
+
+                for (const side of ['anverso', 'reverso']) {
+                    const region = details.querySelector(`[data-prz-id-side="${side}"]`);
+                    const fileInput = region.querySelector('.przIdImageInput');
+                    const choose = region.querySelector('[data-prz-id-choose]');
+                    const paste = region.querySelector('[data-prz-id-paste]');
+                    const zone = region.querySelector('.przIdPasteZone');
+                    const frame = region.querySelector('.przIdFrame');
+                    const latest = records.filter(item => item.lado === side && przIdentityPic(item)).at(-1);
+                    const openCrop = (file, source) => {
+                        if (!file || !type || working) return;
+                        przIdentityOpenCrop(side, file, source, async (face, image) => {
+                            await upload(new File([image], face + '.jpg', {type: 'image/jpeg'}), face, true);
+                        });
+                    };
+                    fileInput.disabled = choose.disabled = paste.disabled = !type;
+                    choose.onclick = () => fileInput.click();
+                    fileInput.onchange = () => {
+                        openCrop(fileInput.files[0], 'archivo');
+                        fileInput.value = '';
+                    };
+                    if (latest) {
+                        const thumbnail = document.createElement('img');
+                        thumbnail.alt = przIdentitySideName(side);
+                        thumbnail.src = '/rrhh-documentos/' + encodeURIComponent(id) + '/' + encodeURIComponent(latest.id) + '/preview';
+                        frame.replaceChildren(thumbnail);
+                        frame.onclick = () => documents.visualizar(id, latest.id);
+                    } else {
+                        frame.disabled = !type;
+                        frame.onclick = () => fileInput.click();
+                    }
+                    paste.onclick = () => {
+                        zone.focus();
+                        setMessage('Presiona Ctrl + V o ⌘ + V para pegar la captura.');
+                    };
+                    zone.onpaste = event => {
+                        if (!type) return;
+                        const image = Array.from(event.clipboardData?.files || [])
+                            .find(file => ['image/jpeg', 'image/png', 'image/webp'].includes(file.type));
+                        if (!image) {
+                            setMessage('Copia una imagen JPG, PNG o WebP para pegarla aquí.');
+                            return;
+                        }
+                        event.preventDefault();
+                        openCrop(image, 'captura');
+                    };
+                }
+
+                details.querySelectorAll('[data-doc-view]').forEach(button => {
+                    button.onclick = () => documents.visualizar(id, button.dataset.docView);
+                });
+                details.querySelectorAll('[data-doc-download]').forEach(button => {
+                    button.onclick = () => documents.descargar(id, button.dataset.docDownload);
+                });
+                details.querySelectorAll('[data-doc-del]').forEach(button => {
+                    button.onclick = async () => {
+                        if (working || !window.confirm('¿Quitar este archivo de la cédula?')) return;
+                        working = true;
+                        try {
+                            await documents.eliminar(id, button.dataset.docDel);
+                            await refreshDocuments();
+                            setMessage('Archivo eliminado.');
+                        } catch (error) {
+                            setMessage(error.message);
+                        } finally {
+                            working = false;
+                        }
+                    };
+                });
+            }
+
+            return refresh;
+        }
+
         function renderCategory(group) {
+            if (group.key === 'identidad') return renderIdentity(group);
             const details = resultElement('details', 'przDocCategory');
             const heading = resultElement('summary');
             const icon = resultElement('span', 'przDocIcon');
