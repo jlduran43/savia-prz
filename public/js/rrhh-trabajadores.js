@@ -54,12 +54,13 @@ const init = () => {
  d.innerHTML=`<h2 id="rwTitle">Registrar trabajador</h2><div id="rwMessage" role="status" aria-live="polite" class="rw-error"></div><form id="rwForm" novalidate><div class="rw-nav" id="rwNav"></div><div id="rwFields"></div><div class="rw-footer"><button type="button" id="rwCancel">Cancelar</button><button type="button" id="rwBack">Anterior</button><button type="button" id="rwNext" class="rw-primary">Siguiente</button><button type="submit" id="rwSave" class="rw-primary" hidden>Guardar ficha</button></div></form><section id="rwList" hidden></section>`;
  document.body.append(d); const q=id=>d.querySelector('#'+id), f=q('rwForm'); let step=0,busy=false,users=[],listPage=1;
  const groups=[
- [['usuario_id','Usuario SAVIA PRZ (opcional)','select',false,[]],['nombres','Nombres','text',true,150],['apellido_paterno','Primer apellido','text',true,80],['apellido_materno','Segundo apellido','text',false,80],['rut','RUT','text',true,15],['fecha_nacimiento','Fecha de nacimiento','date'],['email','Correo institucional','email',false,255],['telefono','Teléfono institucional','tel',false,30]],
- [['area','Área de desempeño','select',false,[]],['cargo','Cargo o función principal','text',true,255],['dependencia', 'Dependencia', 'select', false, []],['jefatura_directa','Jefatura directa','text',false,255],['cargo_jefe_inmediato', 'Cargo del jefe inmediato', 'text', false, 255],['numero_dependientes','Número de personas que dependen de este trabajador','number',false],['formacion','Profesión o formación','text',false,255]],
- [['tipo_vinculo','Tipo de contrato','select',true,[['codigo_trabajo','Código del Trabajo'],['honorarios','Honorarios']]],['tipo_contrato','Modalidad de contrato','select',true,[['indefinido','Indefinido'],['plazo_fijo','Plazo fijo']]],['tipo_jornada','Jornada laboral','select',true,[['full_time','Full time'],['part_time','Part time']]],['detalle_part_time','Detalle Part Time','select',true,[['a_llamada','A llamada'],['30_hrs','30 horas'],['20_hrs','20 horas'],['otro','Otro']]],['otra_jornada','Especificar jornada','text',true,110],['estado_vinculo','Estado contractual','select',true,[['vigente','Vigente (confirmado)'],['terminado','Finalizado (confirmado)'],['suspendido','Suspendido (confirmado)'],['por_verificar','Pendiente de documentación']]],['situacion_administrativa','Situación administrativa','select',false,[['normal','En funciones'],['vacaciones','Vacaciones'],['permiso','Permiso'],['licencia','Licencia (sin detalle médico)'],['otra','Otra situación']]],['fecha_ingreso','Fecha de ingreso a la institución','date',true],['fecha_inicio','Fecha de inicio contractual','date',true],['fecha_termino','Fecha de término contractual','date'],['fecha_desvinculacion','Fecha de desvinculación efectiva','date']],
- [['observacion','Observación interna (no se exporta)','textarea',false,1000]]];
+ [['usuario_id','Usuario SAVIA PRZ (opcional)','select',[]],['nombres','Nombres','text',150],['apellido_paterno','Primer apellido','text',80],['apellido_materno','Segundo apellido','text',80],['rut','RUT','text',15],['fecha_nacimiento','Fecha de nacimiento','date'],['email','Correo institucional','email',255],['telefono','Teléfono institucional','tel',30]],
+ [['area','Área de desempeño','select',[]],['cargo','Cargo o función principal','text',255],['dependencia', 'Dependencia', 'select', []],['jefatura_directa','Jefatura directa','text',255],['cargo_jefe_inmediato', 'Cargo del jefe inmediato', 'text', 255],['numero_dependientes','Número de personas que dependen de este trabajador','number'],['formacion','Profesión o formación','text',255]],
+ [['tipo_vinculo','Tipo de contrato','select',[['codigo_trabajo','Código del Trabajo'],['honorarios','Honorarios']]],['tipo_contrato','Modalidad de contrato','select',[['indefinido','Indefinido'],['plazo_fijo','Plazo fijo']]],['tipo_jornada','Jornada laboral','select',[['full_time','Full time'],['part_time','Part time']]],['detalle_part_time','Detalle Part Time','select',[['a_llamada','A llamada'],['30_hrs','30 horas'],['20_hrs','20 horas'],['otro','Otro']]],['otra_jornada','Especificar jornada','text',110],['estado_vinculo','Estado contractual','select',[['vigente','Vigente (confirmado)'],['terminado','Finalizado (confirmado)'],['suspendido','Suspendido (confirmado)'],['por_verificar','Pendiente de documentación']]],['situacion_administrativa','Situación administrativa','select',[['normal','En funciones'],['vacaciones','Vacaciones'],['permiso','Permiso'],['licencia','Licencia (sin detalle médico)'],['otra','Otra situación']]],['fecha_ingreso','Fecha de ingreso a la institución','date'],['fecha_inicio','Fecha de inicio contractual','date'],['fecha_termino','Fecha de término contractual','date'],['fecha_desvinculacion','Fecha de desvinculación efectiva','date']],
+ [['observacion','Observación interna (no se exporta)','textarea',1000]]];
+ let editingId = null;
  const names=['Datos personales','Organización','Contrato','Confirmación']; const panels=[];
- groups.forEach((group,i)=>{const p=document.createElement('section');p.className='rw-grid';if(i===1)p.classList.add('rw-organizacion');p.hidden=i!==0;panels.push(p);q('rwFields').append(p);group.forEach(([name,label,type,required,extra])=>{const l=document.createElement('label');l.textContent=label;const el=document.createElement(type==='select'?'select':type==='textarea'?'textarea':'input');el.name=name;el.required=!!required;if(el.tagName==='INPUT')el.type=type;if(typeof extra==='number')el.maxLength=extra;if(name==='numero_dependientes'){el.min='0';el.max='65535';el.step='1';el.placeholder='Ej. 0, 3, 10';}if(type==='select'){el.add(new Option(name==='usuario_id'?'Registro manual (sin usuario)':'Seleccione…',''));for(const [v,t] of extra)el.add(new Option(t,v));}if(['usuario_id','nombres','observacion'].includes(name))l.className='rw-full';l.append(el);p.append(type==='date'?dateField(l, el, label):l);});});
+ groups.forEach((group,i)=>{const p=document.createElement('section');p.className='rw-grid';if(i===1)p.classList.add('rw-organizacion');p.hidden=i!==0;panels.push(p);q('rwFields').append(p);group.forEach(([name,label,type,extra])=>{const l=document.createElement('label');l.textContent=label;const el=document.createElement(type==='select'?'select':type==='textarea'?'textarea':'input');el.name=name;if(el.tagName==='INPUT')el.type=type;if(typeof extra==='number')el.maxLength=extra;if(name==='numero_dependientes'){el.min='0';el.max='65535';el.step='1';el.placeholder='Ej. 0, 3, 10';}if(type==='select'){el.add(new Option(name==='usuario_id'?'Registro manual (sin usuario)':'Seleccione…',''));for(const [v,t] of extra)el.add(new Option(t,v));}if(['usuario_id','nombres','observacion'].includes(name))l.className='rw-full';l.append(el);p.append(type==='date'?dateField(l, el, label):l);});});
  function dateField(label, input, name) {
     const wrapper = document.createElement('div');
     wrapper.className = 'rw-date-field';
@@ -155,7 +156,6 @@ const init = () => {
  const summary=document.createElement('div');summary.className='rw-full rw-summary';panels[3].prepend(summary);const senior=document.createElement('p');senior.className='rw-full';panels[2].append(senior);
  const el=n=>f.elements.namedItem(n), val=n=>el(n).value.trim(); const msg=t=>q('rwMessage').textContent=t||'';
  let areas = new Map();
- let catalogReady = false;
  let catalogRequest;
 
  function updateDependencias() {
@@ -171,11 +171,10 @@ const init = () => {
     select.disabled = !options.length;
  }
 
- async function loadAreas() {
+ async function loadAreas(existingArea = '', existingDependency = '') {
     catalogRequest?.abort();
     const controller = new AbortController();
     catalogRequest = controller;
-    catalogReady = false;
     areas = new Map();
     const select = el('area');
     select.replaceChildren(new Option('Cargando áreas...', ''));
@@ -185,12 +184,25 @@ const init = () => {
     try {
         const catalog = await request(api + '/areas', {signal: controller.signal});
         areas = new Map(catalog.map(area => [area.nombre, area.dependencias]));
-        select.replaceChildren(new Option('Seleccione...', ''), ...catalog.map(area => new Option(area.nombre, area.nombre)));
+        if (existingArea && !areas.has(existingArea)) areas.set(existingArea, []);
+        if (existingArea && existingDependency && !areas.get(existingArea).includes(existingDependency)) {
+            areas.get(existingArea).push(existingDependency);
+        }
+        select.replaceChildren(new Option('Seleccione...', ''), ...Array.from(areas.keys(), name => new Option(name, name)));
+        select.value = existingArea;
+        updateDependencias();
+        el('dependencia').value = existingDependency;
         select.disabled = false;
-        catalogReady = true;
     } catch (error) {
         if (controller.signal.aborted) return;
         select.replaceChildren(new Option('Catálogo no disponible', ''));
+        if (existingArea) {
+            areas.set(existingArea, existingDependency ? [existingDependency] : []);
+            select.add(new Option(existingArea, existingArea, true, true));
+            select.disabled = false;
+            updateDependencias();
+            el('dependencia').value = existingDependency;
+        }
         msg('No se pudo cargar el catálogo de áreas. ' + error.message);
     }
  }
@@ -202,7 +214,7 @@ const init = () => {
     modalidad.disabled=!codigo;
     modalidad.parentElement.hidden=!codigo;
     if(!codigo)modalidad.value='';
-    const labor=codigo&&!!val('tipo_contrato');
+    const labor=codigo;
     const part=labor&&val('tipo_jornada')==='part_time';
     const other=part&&val('detalle_part_time')==='otro';
     for(const [n,show] of [['tipo_jornada',labor],['detalle_part_time',part],['otra_jornada',other],['fecha_termino',val('tipo_contrato')!=='indefinido']])
@@ -212,7 +224,6 @@ const init = () => {
             if(!show)
                 e.value='';
         }
-        el('fecha_termino').required=val('tipo_contrato')==='plazo_fijo';
         senior.textContent = 'Antigüedad institucional: ' +
         calcularAntiguedad(
             val('fecha_ingreso'),
@@ -250,7 +261,7 @@ const init = () => {
     summary.replaceChildren(...sections.filter(Boolean));
  }
  function showStep(i){step=i;d.querySelectorAll('.rw-calendar-toggle[aria-expanded="true"]').forEach(toggle=>toggle.click());conditional();panels.forEach((p,j)=>p.hidden=j!==i);q('rwNav').replaceChildren(...names.map((n,j)=>{const s=document.createElement('span');s.textContent=(j+1)+'. '+n;if(j===i)s.className='active';return s;}));q('rwBack').hidden=i===0;q('rwNext').hidden=i===3;q('rwSave').hidden=i!==3;if(i===3)renderSummary();}
- function valid(i){if(i===1&&!catalogReady){msg('Espera a que carguen las opciones. Si fallan, vuelve a abrir el formulario.');return false;}for(const e of panels[i].querySelectorAll('input,select,textarea'))if(!e.disabled&&!e.checkValidity()){showStep(i);e.reportValidity();return false;}return true;}
+ function valid(i){for(const e of panels[i].querySelectorAll('input,select,textarea'))if(!e.disabled&&!e.checkValidity()){showStep(i);e.reportValidity();return false;}return true;}
  async function request(url,opts={}){const headers={'Accept':'application/json',...opts.headers};const meta=document.querySelector('meta[name="csrf-token"]');const cookie=document.cookie.split('; ').find(x=>x.startsWith('XSRF-TOKEN='));if(meta?.content)headers['X-CSRF-TOKEN']=meta.content;else if(cookie)headers['X-XSRF-TOKEN']=decodeURIComponent(cookie.slice(11));const res=await fetch(url,{...opts,headers,credentials:'same-origin',cache:'no-store'});const data=await res.json().catch(()=>null);if(!res.ok||!data||res.redirected){const e=new Error(data?.errors?Object.values(data.errors).flat().join('\n'):res.status===419?'Sesión vencida. Recarga SAVIA PRZ.':res.status===403?'No tienes permiso para gestionar trabajadores.':`Error HTTP ${res.status}. Verifica la sesión y las rutas.`);e.fields=data?.errors||{};throw e;}return data;}
  async function loadUsers(){const select=el('usuario_id');select.disabled=true;try{users=await request('/rrhh/usuarios');if(!Array.isArray(users))throw Error('Formato de usuarios inesperado');select.replaceChildren(new Option('Registro manual (sin usuario)',''),...users.map(u=>new Option([u.nombre||u.name,u.apellido_paterno,u.apellido_materno].filter(Boolean).join(' '),String(u.id))));}catch(e){msg('No se pudo cargar usuarios. Puedes registrar manualmente. '+e.message);}finally{select.disabled=false;}}
  el('usuario_id').addEventListener('change', () => {
@@ -317,7 +328,49 @@ const init = () => {
 
 });
  f.addEventListener('input',conditional);f.addEventListener('change',conditional);q('rwBack').onclick=()=>showStep(step-1);q('rwNext').onclick=()=>{msg('');if(valid(step))showStep(step+1);};q('rwCancel').onclick=()=>{if(!busy)d.close();};d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
- f.addEventListener('submit',async e=>{e.preventDefault();if(busy||step!==3)return;conditional();for(let i=0;i<4;i++)if(!valid(i))return;const payload={};for(const [n,v] of new FormData(f))payload[n]=v.trim()||null;if(payload.tipo_vinculo==='honorarios')payload.tipo_contrato='honorarios';delete payload.tipo_vinculo;payload.usuario_id=payload.usuario_id?Number(payload.usuario_id):null;payload.numero_dependientes=payload.numero_dependientes===null?null:Number(payload.numero_dependientes);busy=true;q('rwSave').disabled=q('rwCancel').disabled=q('rwBack').disabled=true;msg('Guardando en MySQL…');try{const data=await request(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});if(!data.trabajador?.id)throw Error('Respuesta sin identificador. Revisa el listado antes de repetir.');f.hidden=true;document.dispatchEvent(new Event('rrhh:worker-saved'));await showList(1,data.trabajador.id);}catch(err){const field=Object.keys(err.fields||{})[0];const i=groups.findIndex(g=>g.some(x=>x[0]===field));if(i>=0)showStep(i);msg(err.message);}finally{busy=false;q('rwSave').disabled=q('rwCancel').disabled=q('rwBack').disabled=false;}});
+ f.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (busy || step !== 3) return;
+    conditional();
+    for (let index = 0; index < panels.length; index++) {
+        if (!valid(index)) return;
+    }
+
+    const payload = Object.fromEntries(Array.from(new FormData(f), ([name, value]) => [name, value.trim() || null]));
+    payload.tipo_contrato = payload.tipo_vinculo === 'honorarios'
+        ? 'honorarios'
+        : payload.tipo_contrato ?? payload.tipo_vinculo;
+    delete payload.tipo_vinculo;
+    if (Object.hasOwn(payload, 'area') && !Object.hasOwn(payload, 'dependencia')) {
+        payload.dependencia = null;
+    }
+    payload.usuario_id = payload.usuario_id ? Number(payload.usuario_id) : null;
+    payload.numero_dependientes = payload.numero_dependientes == null ? null : Number(payload.numero_dependientes);
+    if (editingId) payload.editar_ficha_completa = true;
+
+    busy = true;
+    q('rwSave').disabled = q('rwCancel').disabled = q('rwBack').disabled = true;
+    msg('Guardando ficha…');
+    try {
+        const data = await request(editingId ? api + '/' + encodeURIComponent(editingId) : api, {
+            method: editingId ? 'PUT' : 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(payload),
+        });
+        if (!data.trabajador?.id) throw Error('No se recibió el identificador de la ficha. Revisa el listado.');
+        document.dispatchEvent(new Event('rrhh:worker-saved'));
+        if (editingId) await showDetail(editingId);
+        else await showList(1, data.trabajador.id);
+    } catch (error) {
+        const field = Object.keys(error.fields || {})[0];
+        const fieldStep = groups.findIndex(group => group.some(([name]) => name === field));
+        if (fieldStep >= 0) showStep(fieldStep);
+        msg(error.message);
+    } finally {
+        busy = false;
+        q('rwSave').disabled = q('rwCancel').disabled = q('rwBack').disabled = false;
+    }
+ });
  function button(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;return b;}
  function resultElement(tag, className, value) {
     const element = document.createElement(tag);
@@ -327,7 +380,7 @@ const init = () => {
  }
 
  function workerName(worker) {
-    return [worker.nombres, worker.apellido_paterno, worker.apellido_materno].filter(Boolean).join(' ');
+    return [worker.nombres, worker.apellido_paterno, worker.apellido_materno].filter(Boolean).join(' ') || 'Ficha sin nombre';
  }
 
  function resultSection(title, fields) {
@@ -386,7 +439,7 @@ const init = () => {
             const row = resultElement('div', 'rw-worker-row');
             const name = resultElement('div');
             name.append(resultElement('strong', '', workerName(worker)),
-                resultElement('small', '', 'RUT ' + worker.rut));
+                resultElement('small', '', worker.rut ? 'RUT ' + worker.rut : 'RUT pendiente'));
             row.append(name, button('Ver ficha', () => showDetail(worker.id)));
             list.append(row);
         }
@@ -413,9 +466,12 @@ const init = () => {
     const readable = value => value ? value.replaceAll('_', ' ').replace(/^./, letter => letter.toUpperCase()) : null;
     try {
         const {trabajador: worker} = await request(api + '/' + encodeURIComponent(id));
+        const edit = button('Editar ficha', () => openEdit(worker));
+        edit.className = 'rw-primary';
+        body.previousElementSibling.prepend(edit);
         const identity = resultElement('header', 'rw-worker-identity');
         identity.append(resultElement('small', '', 'Ficha #' + id),
-            resultElement('h3', '', workerName(worker)), resultElement('span', '', 'RUT ' + worker.rut));
+            resultElement('h3', '', workerName(worker)), resultElement('span', '', worker.rut ? 'RUT ' + worker.rut : 'RUT pendiente'));
 
         const personal = resultSection('Datos personales', [
             ['Fecha de nacimiento', date(worker.fecha_nacimiento)], ['Correo institucional', worker.email],
@@ -427,7 +483,7 @@ const init = () => {
         const contracts = (worker.contratos || []).map((contract, index, records) => resultSection(
             records.length === 1 ? 'Contrato' : 'Contrato ' + (index + 1),
             [
-                ['Tipo de contrato', readable(contract.tipo_contrato)], ['Cargo', contract.cargo],
+                ['Tipo de contrato', contract.tipo_contrato === 'codigo_trabajo' ? 'Código del Trabajo' : readable(contract.tipo_contrato)], ['Cargo', contract.cargo],
                 ['Área de desempeño', contract.area], ['Inicio contractual', date(contract.fecha_inicio)],
                 ['Término contractual', date(contract.fecha_termino)], ['Personas a cargo', contract.numero_dependientes],
             ],
@@ -451,7 +507,55 @@ const init = () => {
         body.append(button('Reintentar', () => showDetail(id)));
     }
  }
- function openNew(){if(d.open)return;f.reset();f.hidden=false;q('rwList').hidden=true;q('rwTitle').textContent='Registrar trabajador';msg('');showStep(0);d.showModal();loadUsers();loadAreas();}
+ function prepareForm(title) {
+    f.reset();
+    f.hidden = false;
+    q('rwList').hidden = true;
+    q('rwTitle').textContent = title;
+    msg('');
+    showStep(0);
+ }
+
+ function openNew() {
+    if (d.open) return;
+    editingId = null;
+    prepareForm('Registrar trabajador');
+    d.showModal();
+    loadUsers();
+    loadAreas();
+ }
+
+ async function openEdit(worker) {
+    if (busy) return;
+    editingId = worker.id;
+    prepareForm('Editar ficha del trabajador');
+    const contract = worker.contratos?.[0] || {};
+    const values = {...worker, ...contract, tipo_vinculo: contract.tipo_contrato === 'honorarios'
+        ? 'honorarios' : contract.tipo_contrato || contract.tipo_jornada ? 'codigo_trabajo' : ''};
+    for (const [name, , type] of groups.flat()) {
+        if (['usuario_id', 'area', 'dependencia'].includes(name)) continue;
+        const value = values[name] ?? '';
+        el(name).value = type === 'date' ? String(value).slice(0, 10) : value;
+    }
+    conditional();
+    busy = true;
+    q('rwNext').disabled = true;
+    try {
+        await Promise.all([loadAreas(contract.area || '', worker.dependencia || ''), loadUsers()]);
+    } finally {
+        q('rwNext').disabled = false;
+        busy = false;
+    }
+    if (editingId !== worker.id || f.hidden) return;
+    if (worker.usuario_id) {
+        const select = el('usuario_id');
+        const id = String(worker.usuario_id);
+        if (!Array.from(select.options).some(option => option.value === id)) {
+            select.add(new Option(worker.usuario?.name || 'Usuario vinculado', id));
+        }
+        select.value = id;
+    }
+ }
  original.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();openNew();},true);
  const source = document.getElementById('directorySource');
  if (source) {
@@ -486,7 +590,7 @@ const init = () => {
                 lastPage = data.last_page;
             }
             directoryRegisteredProfiles = workers.map(worker => {
-                const contract = worker.ultimo_contrato;
+                const contract = worker.ultimo_contrato || worker.ultimo_contrato_sin_fecha;
                 return {
                     id: 'rrhh:' + worker.id,
                     registered: true,
@@ -507,7 +611,7 @@ const init = () => {
                     jefaturaDirecta: contract?.jefatura_directa,
                     jornadaContractual: contract?.jornada_contractual,
                     estadoVinculo: contract?.estado_vinculo,
-                    modalidadInstitucional: contract?.tipo_contrato === 'honorarios' ? 'hon' : contract ? 'ct' : '',
+                    modalidadInstitucional: contract?.tipo_contrato === 'honorarios' ? 'hon' : contract?.tipo_contrato ? 'ct' : '',
                 };
             });
             status.textContent = '';

@@ -24,6 +24,7 @@ class RrhhContrato extends Model
         'area',
         'cargo',
         'jefatura_directa',
+        'numero_dependientes',
 
         // Situación laboral
         'estado_vinculo',

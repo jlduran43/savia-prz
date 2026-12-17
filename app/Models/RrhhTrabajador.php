@@ -72,6 +72,11 @@ class RrhhTrabajador extends Model
         return $this->contratos()->one()->ofMany(['fecha_inicio' => 'max', 'id' => 'max']);
     }
 
+    public function ultimoContratoSinFecha(): HasOne
+    {
+        return $this->contratos()->one()->ofMany(['id' => 'max'], fn ($query) => $query->whereNull('fecha_inicio'));
+    }
+
     public function documentos(): HasMany
     {
         return $this->hasMany(RrhhDocumento::class, 'trabajador_id');

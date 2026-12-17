@@ -92,11 +92,10 @@ class RrhhTrabajadorController extends Controller
         ?int $id = null
     ): array {
 
-        $request->merge([
-            'rut' => $this->normalizarRut(
-                (string) $request->input('rut')
-            ),
-        ]);
+        if (is_string($request->input('rut'))) {
+            $rut = trim($request->input('rut'));
+            $request->merge(['rut' => $rut === '' ? null : ($this->normalizarRut($rut) ?: $rut)]);
+        }
 
         $uniqueRut = Rule::unique(
             'rrhh_trabajadores',
@@ -123,7 +122,7 @@ class RrhhTrabajadorController extends Controller
             ],
 
             'rut' => [
-                'required',
+                'nullable',
                 'string',
                 'max:15',
                 'regex:/^[1-9][0-9]{5,7}[0-9K]$/',
@@ -131,13 +130,13 @@ class RrhhTrabajadorController extends Controller
             ],
 
             'nombres' => [
-                'required',
+                'nullable',
                 'string',
                 'max:150',
             ],
 
             'apellido_paterno' => [
-                'required',
+                'nullable',
                 'string',
                 'max:80',
             ],
@@ -179,9 +178,9 @@ class RrhhTrabajadorController extends Controller
             ],
 
             'fecha_ingreso' => [
-                'required',
+                'nullable',
                 'date_format:Y-m-d',
-                'after_or_equal:fecha_nacimiento',
+                Rule::when($request->filled('fecha_nacimiento'), 'after_or_equal:fecha_nacimiento'),
             ],
 
         ], [
@@ -194,7 +193,7 @@ class RrhhTrabajadorController extends Controller
             'fecha_ingreso.required' => 'Debes ingresar la fecha de ingreso.',
         ]);
 
-        if (!$this->rutValido($datos['rut'])) {
+        if (isset($datos['rut']) && ! $this->rutValido($datos['rut'])) {
 
             throw ValidationException::withMessages([
                 'rut' => 'El dígito verificador no coincide con el número del RUT. Revisa los números y el último carácter.',
@@ -204,7 +203,7 @@ class RrhhTrabajadorController extends Controller
         // Comprobar que el usuario vinculado corresponda
         // efectivamente al trabajador registrado.
 
-        if (!empty($datos['usuario_id'])) {
+        if (isset($datos['usuario_id'], $datos['rut'])) {
 
             $usuario = User::findOrFail(
                 $datos['usuario_id']
@@ -231,22 +230,22 @@ class RrhhTrabajadorController extends Controller
     |--------------------------------------------------------------------------
     */
 
-    private function validarContrato(Request $request): array
+    private function validarContrato(Request $request, ?string $areaAnterior = null, ?string $dependenciaAnterior = null): array
     {
         $datos = $request->validate([
 
             'tipo_contrato' => [
-                'required',
+                'nullable',
                 Rule::in([
                     'indefinido',
                     'plazo_fijo',
                     'honorarios',
+                    'codigo_trabajo',
                 ]),
             ],
 
             'tipo_jornada' => [
                 'nullable',
-                'required_if:tipo_contrato,indefinido,plazo_fijo',
                 Rule::in([
                     'full_time',
                     'part_time',
@@ -255,7 +254,6 @@ class RrhhTrabajadorController extends Controller
 
             'detalle_part_time' => [
                 'nullable',
-                'required_if:tipo_jornada,part_time',
                 Rule::in([
                     'a_llamada',
                     '30_hrs',
@@ -266,7 +264,6 @@ class RrhhTrabajadorController extends Controller
 
             'otra_jornada' => [
                 'nullable',
-                'required_if:detalle_part_time,otro',
                 'string',
                 'max:150',
             ],
@@ -278,7 +275,7 @@ class RrhhTrabajadorController extends Controller
             ],
 
             'cargo' => [
-                'required',
+                'nullable',
                 'string',
                 'max:255',
             ],
@@ -301,8 +298,10 @@ class RrhhTrabajadorController extends Controller
                 'max:255',
             ],
 
+            'numero_dependientes' => ['nullable', 'integer', 'min:0', 'max:65535'],
+
             'estado_vinculo' => [
-                'required',
+                'nullable',
                 'string',
                 'max:80',
             ],
@@ -314,22 +313,21 @@ class RrhhTrabajadorController extends Controller
             ],
 
             'fecha_inicio' => [
-                'required',
+                'nullable',
                 'date_format:Y-m-d',
-                'after_or_equal:fecha_ingreso',
+                Rule::when($request->filled('fecha_ingreso'), 'after_or_equal:fecha_ingreso'),
             ],
 
             'fecha_termino' => [
                 'nullable',
-                'required_if:tipo_contrato,plazo_fijo',
                 'date_format:Y-m-d',
-                'after_or_equal:fecha_inicio',
+                Rule::when($request->filled('fecha_inicio'), 'after_or_equal:fecha_inicio'),
             ],
 
             'fecha_desvinculacion' => [
                 'nullable',
                 'date_format:Y-m-d',
-                'after_or_equal:fecha_inicio',
+                Rule::when($request->filled('fecha_inicio'), 'after_or_equal:fecha_inicio'),
             ],
 
         ]);
@@ -338,7 +336,7 @@ class RrhhTrabajadorController extends Controller
             ? RrhhArea::query()->where('activo', true)->where('nombre', $datos['area'])->first()
             : null;
 
-        if (isset($datos['area']) && ! $area) {
+        if (isset($datos['area']) && ! $area && $datos['area'] !== $areaAnterior) {
             throw ValidationException::withMessages(['area' => 'Selecciona un área de desempeño activa.']);
         }
 
@@ -348,26 +346,26 @@ class RrhhTrabajadorController extends Controller
                 ->where('nombre', $datos['dependencia'])
                 ->first();
 
-            if (! $dependencia) {
+            if (! $dependencia && ($datos['dependencia'] !== $dependenciaAnterior || ($datos['area'] ?? null) !== $areaAnterior)) {
                 throw ValidationException::withMessages(['dependencia' => 'Selecciona una dependencia activa del área de desempeño.']);
             }
 
-            $datos['dependencia'] = $dependencia->nombre;
+            $datos['dependencia'] = $dependencia?->nombre ?? $datos['dependencia'];
         }
 
-        $datos['area'] = $area?->nombre;
+        $datos['area'] = $area?->nombre ?? ($datos['area'] ?? null);
 
         // Los contratos indefinidos no tienen
         // una fecha de término contractual programada.
 
-        if ($datos['tipo_contrato'] === 'indefinido') {
+        if (($datos['tipo_contrato'] ?? null) === 'indefinido') {
             $datos['fecha_termino'] = null;
         }
 
         // Honorarios no utiliza la clasificación
         // de jornada del contrato laboral.
 
-        if ($datos['tipo_contrato'] === 'honorarios') {
+        if (($datos['tipo_contrato'] ?? null) === 'honorarios') {
 
             $datos['tipo_jornada'] = null;
             $datos['detalle_part_time'] = null;
@@ -438,12 +436,14 @@ class RrhhTrabajadorController extends Controller
             (string) $request->input('buscar', '')
         );
 
+        $camposContrato = static fn ($query) => $query->select($query->qualifyColumns([
+            'id', 'trabajador_id', 'tipo_contrato', 'area', 'cargo', 'jefatura_directa',
+            'jornada_contractual', 'estado_vinculo', 'situacion_administrativa', 'fecha_inicio', 'fecha_termino',
+        ]));
+
         $query = RrhhTrabajador::query()
             ->select(['id', 'usuario_id', 'rut', 'nombres', 'apellido_paterno', 'apellido_materno', 'fecha_ingreso', 'formacion', 'dependencia', 'activo'])
-            ->with(['ultimoContrato' => fn ($query) => $query->select($query->qualifyColumns([
-                'id', 'trabajador_id', 'tipo_contrato', 'area', 'cargo', 'jefatura_directa',
-                'jornada_contractual', 'estado_vinculo', 'situacion_administrativa', 'fecha_inicio', 'fecha_termino',
-            ]))])
+            ->with(['ultimoContrato' => $camposContrato, 'ultimoContratoSinFecha' => $camposContrato])
             ->withCount(['contratos', 'documentos']);
 
         if ($buscar !== '') {
@@ -565,15 +565,16 @@ class RrhhTrabajadorController extends Controller
 
             // 2. Crear contrato inicial.
 
-            $contrato = $trabajador
-                ->contratos()
-                ->create(Arr::except($datosContrato, ['dependencia', 'cargo_jefe_inmediato']));
+            $camposContrato = Arr::except($datosContrato, ['dependencia', 'cargo_jefe_inmediato']);
+            $contrato = array_filter($camposContrato, static fn ($valor): bool => $valor !== null)
+                ? $trabajador->contratos()->create($camposContrato)
+                : null;
 
             // 3. Registrar primer movimiento laboral.
 
             $trabajador->historialLaboral()->create([
 
-                'contrato_id' => $contrato->id,
+                'contrato_id' => $contrato?->id,
 
                 'registrado_por' => auth()->id(),
 
@@ -581,19 +582,19 @@ class RrhhTrabajadorController extends Controller
                 RrhhHistorialLaboral::INGRESO,
 
                 'fecha_efectiva' =>
-                $trabajador->fecha_ingreso,
+                $trabajador->fecha_ingreso ?? now()->toDateString(),
 
                 'antes' => null,
 
                 'despues' => [
-                    'tipo_contrato' => $contrato->tipo_contrato,
-                    'tipo_jornada' => $contrato->tipo_jornada,
-                    'cargo' => $contrato->cargo,
-                    'area' => $contrato->area,
-                    'jefatura_directa' => $contrato->jefatura_directa,
+                    'tipo_contrato' => $contrato?->tipo_contrato,
+                    'tipo_jornada' => $contrato?->tipo_jornada,
+                    'cargo' => $contrato?->cargo,
+                    'area' => $contrato?->area,
+                    'jefatura_directa' => $contrato?->jefatura_directa,
                     'dependencia' => $trabajador->dependencia,
                     'cargo_jefe_inmediato' => $trabajador->cargo_jefe_inmediato,
-                    'fecha_inicio' => $contrato->fecha_inicio?->toDateString(),
+                    'fecha_inicio' => $contrato?->fecha_inicio?->toDateString(),
                 ],
 
                 'motivo' =>
@@ -628,6 +629,10 @@ class RrhhTrabajadorController extends Controller
     public function update(Request $request, int $id)
     {
         $this->autorizar();
+
+        if ($request->boolean('editar_ficha_completa')) {
+            return $this->actualizarFichaCompleta($request, $id);
+        }
 
         $trabajador = RrhhTrabajador::findOrFail($id);
 
@@ -695,6 +700,50 @@ class RrhhTrabajadorController extends Controller
             'trabajador' => $trabajador->fresh(),
 
         ]);
+    }
+
+    private function actualizarFichaCompleta(Request $request, int $id): JsonResponse
+    {
+        $trabajador = DB::transaction(function () use ($request, $id): RrhhTrabajador {
+            $trabajador = RrhhTrabajador::query()->lockForUpdate()->findOrFail($id);
+            $contrato = $trabajador->contratos()->orderByDesc('fecha_inicio')->orderByDesc('id')->first();
+            $datos = $this->validarTrabajador($request, $id);
+            $datosContrato = $this->validarContrato($request, $contrato?->area, $trabajador->dependencia);
+
+            $trabajador->fill([
+                ...$datos,
+                ...Arr::only($datosContrato, ['dependencia', 'cargo_jefe_inmediato']),
+            ]);
+            $camposContrato = Arr::except($datosContrato, ['dependencia', 'cargo_jefe_inmediato']);
+            $contrato ??= $trabajador->contratos()->make();
+            $contrato->fill($camposContrato);
+
+            $cambios = $trabajador->getDirty();
+            $cambiosContrato = $contrato->exists
+                ? $contrato->getDirty()
+                : array_filter(Arr::only($contrato->getDirty(), array_keys($camposContrato)), static fn ($valor): bool => $valor !== null);
+            if ($cambios || $cambiosContrato) {
+                $antes = Arr::only($trabajador->getRawOriginal(), array_keys($cambios));
+                $antes['contrato'] = Arr::only($contrato->getRawOriginal(), array_keys($cambiosContrato));
+                $trabajador->save();
+                if ($cambiosContrato) {
+                    $contrato->save();
+                }
+                $trabajador->historialLaboral()->create([
+                    'contrato_id' => $contrato->getKey(),
+                    'registrado_por' => auth()->id(),
+                    'tipo_movimiento' => RrhhHistorialLaboral::ACTUALIZACION_FICHA,
+                    'fecha_efectiva' => now()->toDateString(),
+                    'antes' => $antes,
+                    'despues' => [...$cambios, 'contrato' => $cambiosContrato],
+                    'motivo' => 'Actualización de la ficha laboral.',
+                ]);
+            }
+
+            return $trabajador;
+        });
+
+        return response()->json(['ok' => true, 'trabajador' => $trabajador]);
     }
 
     /*
