@@ -595,13 +595,17 @@ const init = () => {
     }
     hero.append(identity);
     counter.textContent = ' · ' + (profile?.documentCount ?? 0);
+    if (!overlay.classList.contains('rrhh-documentos-abiertos')) {
+        overlay.dataset.directoryScrollTop = String(window.scrollY);
+    }
     overlay.classList.add('rrhh-documentos-abiertos');
     overlay.hidden = false;
     overlay.scrollTop = 0;
-    document.body.classList.add('przProfileOpen');
+    document.body.classList.add('przProfileOpen', 'przRegisteredDocsOpen');
+    if (window.matchMedia('(max-width: 780px)').matches) window.scrollTo(0, 0);
     przShowTab('docs');
     const tabs = document.getElementById('przDossierTabs');
-    tabs.querySelector('[data-dtab="docs"]').focus();
+    tabs.querySelector('[data-dtab="docs"]').focus({preventScroll: true});
     const openRecord = event => {
         const tab = event.target.closest('[data-dtab]');
         if (panel.hidden || !tab || tab.dataset.dtab === 'docs') return;

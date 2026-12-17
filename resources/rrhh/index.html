@@ -630,6 +630,13 @@ body.przProfileOpen{overflow:hidden}
 #dirEditorOverlay.rrhh-documentos-abiertos .dirEditor > :not(.przProfilePageNav, #dirEditorTitle, #przProfileHero, #przDossierTabs, #przRegisteredDocuments){display:none!important}
 #przRegisteredDocuments[hidden]{display:none}
 #przRegisteredDocuments .przDocCategoryBody form{margin:0}
+@media (max-width: 780px) {
+    body.przRegisteredDocsOpen { overflow: visible; }
+    body.przRegisteredDocsOpen .wrap { padding: 0; }
+    body.przRegisteredDocsOpen .wrap > :not(#dirEditorOverlay, #przDocumentsModal) { display: none !important; }
+    #dirEditorOverlay.rrhh-documentos-abiertos { position: relative; inset: auto; overflow: visible; }
+    #dirEditorOverlay.rrhh-documentos-abiertos .dirEditor { min-height: 100dvh; }
+}
 @media(max-width:700px){.przProfilePage .dirEditorFields{grid-template-columns:1fr}.przProfilePageNav{align-items:flex-start;flex-direction:column}.przProfilePage .dirEditor{padding:16px}}
 </style>
 
@@ -4068,10 +4075,13 @@ function przActualizarAntiguedadLaboral() {
 $('directoryAddPerson').addEventListener('click',directoryNewOpen);
 function directoryEditClose(){
  const overlay=$('dirEditorOverlay');
+ const directoryScrollTop=overlay.dataset.directoryScrollTop;
  overlay.hidden=true;
  overlay.classList.remove('rrhh-documentos-abiertos');
+ delete overlay.dataset.directoryScrollTop;
  $('przRegisteredDocuments').hidden=true;
- document.body.classList.remove('przProfileOpen');
+ document.body.classList.remove('przProfileOpen','przRegisteredDocsOpen');
+ if(directoryScrollTop!==undefined)window.scrollTo(0,Number(directoryScrollTop));
  currentEditorId=null;
 }
 $('dirCancel').addEventListener('click',directoryEditClose);$('przBackToDirectory').addEventListener('click',directoryEditClose);
@@ -8587,4 +8597,4 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
 </script>
 
-<script src="/js/rrhh-trabajadores.js?v=20"></script>
+<script src="/js/rrhh-trabajadores.js?v=21"></script>
