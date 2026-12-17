@@ -3633,6 +3633,17 @@
     </style>
     <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+@media screen and (max-width: 640px) {
+    .toolbar { position: static; flex-wrap: wrap; gap: 8px; }
+    .toolbar .role-view-control, .toolbar .fill-mode-control { width: 100%; min-width: 0; flex-wrap: wrap; }
+    .toolbar button { min-height: 42px; white-space: normal; }
+    .page { min-width: 0; max-width: 100%; }
+    .page header, .page main { padding-inline: 12px; }
+    .page input:not([type=checkbox]):not([type=radio]), .page select, .page textarea { max-width: 100%; font-size: 16px; }
+    .page .grid > * { min-width: 0; }
+}
+</style>
 </head>
 
 <body>

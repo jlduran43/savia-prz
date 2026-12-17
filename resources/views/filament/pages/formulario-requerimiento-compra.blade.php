@@ -5,18 +5,9 @@
 
         <iframe
             id="iframe-compras"
+            class="savia-module-frame savia-purchase-frame"
             src="{{ route('compras.formulario.contenido') }}"
             title="Formulario de Requerimiento de Compra"
-            scrolling="no"
-            style="
-                width: 100%;
-                height: 800px;
-                border: none;
-                border-radius: 12px;
-                background: #ffffff;
-                display: block;
-                overflow: hidden;
-            "
         ></iframe>
 
     </div>

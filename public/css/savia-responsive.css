@@ -1,0 +1,40 @@
+.savia-module-frame {
+    display: block;
+    width: 100%;
+    height: max(28rem, calc(100dvh - 8rem));
+    border: 0;
+    border-radius: 12px;
+    background: white;
+}
+
+.savia-purchase-frame {
+    height: 800px;
+}
+
+.savia-ingresos-home { display: none; }
+
+@media (max-width: 80rem) {
+    .fi-topbar .fi-topbar-start { margin-inline-end: .75rem; }
+    .fi-topbar .fi-topbar-nav-groups { min-width: 0; gap: .25rem; }
+    .fi-topbar .fi-topbar-item-btn { gap: .375rem; padding-inline: .625rem; }
+}
+
+@media (max-width: 63.999rem) {
+    .fi-topbar { gap: .5rem; }
+    .fi-topbar .fi-topbar-start { display: flex; margin-inline-end: 0; min-width: 0; }
+    .fi-topbar .fi-topbar-start .fi-logo { max-width: min(38vw, 10rem); height: 2.25rem !important; object-fit: contain; }
+    .fi-sidebar.fi-sidebar-open { width: min(var(--sidebar-width, 20rem), calc(100vw - 2.5rem)); }
+    .fi-sidebar .fi-sidebar-item-label { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+    .fi-topbar .savia-ingresos-nav { display: none !important; }
+    .fi-topbar .savia-ingresos-home { display: inline-flex; align-items: center; min-height: 44px; margin-inline-start: .5rem; font-size: .875rem; }
+}
+
+@media (max-width: 40rem) {
+    .fi-main { min-width: 0; padding-inline: .75rem; }
+    .fi-topbar { padding-inline: .75rem; }
+    .fi-topbar .fi-topbar-end { min-width: 0; gap: .5rem; }
+    .fi-header-heading { overflow-wrap: anywhere; }
+    .fi-simple-main { max-width: 100%; }
+    .savia-module-frame { height: max(22rem, calc(100dvh - 6rem)); border-radius: 8px; }
+    .savia-purchase-frame { height: 70dvh; }
+}

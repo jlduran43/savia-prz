@@ -60,6 +60,18 @@
         small {
             color: #666;
         }
+
+        @media (max-width: 40rem) {
+            body { margin: 16px; }
+            form { display: grid; grid-template-columns: minmax(0, 1fr); }
+            input { width: 100%; box-sizing: border-box; font-size: 16px; }
+            table, tbody { display: block; }
+            thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+            tbody tr { display: block; margin-bottom: 12px; padding: 12px; border: 1px solid #d8e4dd; border-radius: 10px; }
+            td { display: block; padding: 6px 0; border: 0; overflow-wrap: anywhere; }
+            td[data-label]::before { content: attr(data-label); display: block; font-size: 12px; color: #52675c; }
+            a.btn { display: inline-flex; min-height: 44px; align-items: center; box-sizing: border-box; }
+        }
     </style>
 </head>
 
@@ -117,15 +129,15 @@
 
                 <tr>
 
-                    <td>
+                    <td data-label="Recepción">
                         {{ $r->titulo }}
                     </td>
 
-                    <td>
+                    <td data-label="Estado">
                         {{ ucfirst($r->estado) }}
                     </td>
 
-                    <td>
+                    <td data-label="Última modificación">
                         {{ $r->updated_at }}
                     </td>
 

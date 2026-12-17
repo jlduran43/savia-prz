@@ -24,6 +24,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         FilamentAsset::register([
+            Css::make('savia-responsive', asset('css/savia-responsive.css')),
             Css::make(
                 'login-prz',
                 resource_path('css/filament/login-prz.css')

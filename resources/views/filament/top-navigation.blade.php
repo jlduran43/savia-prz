@@ -1,4 +1,5 @@
-<div style="
+<a class="savia-ingresos-home" href="{{ \App\Filament\Pages\Dashboard::getUrl(panel: 'admin') }}">Inicio SAVIA</a>
+<div class="savia-ingresos-nav" style="
         display: flex;
         align-items: center;
         gap: 20px;

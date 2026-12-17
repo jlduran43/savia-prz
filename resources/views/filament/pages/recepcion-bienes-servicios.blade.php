@@ -1,15 +1,9 @@
 <x-filament-panels::page>
 
     <iframe
+        class="savia-module-frame"
         src="{{ route('compras.recepciones.borradores') }}"
-        style="
-            display: block;
-            width: 100%;
-            height: calc(100dvh - 110px);
-            border: none;
-            padding: 0;
-            margin: 0;
-        "
+        title="Recepción de Bienes y/o Servicios"
     ></iframe>
 
 </x-filament-panels::page>

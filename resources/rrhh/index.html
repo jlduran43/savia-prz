@@ -1355,6 +1355,28 @@ function przERPAfterRender(rows){
 
 </style>
 
+<style>
+@media (max-width: 640px) {
+    #directorySection { padding: 12px; }
+    #directorySection .dirTop { align-items: flex-start; flex-wrap: wrap; }
+    #directorySection .dirTools { display: grid; grid-template-columns: minmax(0, 1fr); padding: 10px; }
+    #directorySection .dirTools > * { min-width: 0; width: 100%; }
+    #directorySection .dirTools input[type=search] { min-width: 0; width: 100%; font-size: 16px; }
+    #directorySection .dirTools #directoryRegisteredWorkers,
+    #directorySection .dirTools #dirBackup,
+    #directorySection .dirTools #dirRestore { white-space: normal; height: auto; min-height: 44px; padding-block: 8px; }
+    #directorySection .dirScroll { max-width: 100%; overflow-x: auto; }
+    #directorySection .przPeopleGallery { grid-template-columns: minmax(0, 1fr); }
+    .przIdSides, .przDocLibrary { grid-template-columns: minmax(0, 1fr); }
+    .przProfilePage .przDossierTabs { position: static; }
+    #przRegisteredDocuments .przDocUpload { grid-template-columns: minmax(0, 1fr); }
+    #przRegisteredDocuments .przDocActions { flex-wrap: wrap; }
+    dialog#rrhhServerDialog { box-sizing: border-box; max-width: calc(100vw - 16px); max-height: 92dvh; padding: 14px; }
+    dialog#rrhhServerDialog .rw-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    dialog#rrhhServerDialog input, dialog#rrhhServerDialog select, dialog#rrhhServerDialog textarea { font-size: 16px; }
+    dialog#rrhhServerDialog .rw-footer button { min-height: 44px; }
+}
+</style>
 </head><body><div class="wrap"><div class="top"><div class="logo"><div class="mark">PRZ</div><div><h1>Sistema de personal y transparencia</h1><div class="muted">PRZ · Personal, honorarios y directorio institucional</div></div></div><div class="tag">2 plantillas oficiales CPLT · 1 directorio maestro compartido</div></div>
 <div id="przRescateInfo" role="status" style="background:#fff7e8;border:1px solid #e9ce9a;border-radius:12px;padding:13px 17px;margin:8px 0 16px;color:#5d4523;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between"><div><strong>PRZ Personal · recuperación operativa 05-11-2026.</strong> Directorio y generadores CPLT recuperados. Se conservaron referencias documentales, pero esta versión no incorpora los PDF y otros archivos adjuntos de 423 MB. Para no perder cambios, descarga un respaldo de datos al finalizar cada sesión.</div><button type="button" id="przRescateBackup" style="padding:10px 14px;border:1px solid #bb8d44;border-radius:8px;background:#fff;font-weight:700;color:#4e3a20;cursor:pointer;white-space:nowrap">Descargar respaldo JSON</button></div>
 <nav class="modalityNav przMainNav" aria-label="Secciones del sistema">

@@ -4174,6 +4174,21 @@
         .prz-censor-action svg { width:17px; height:17px; }
         .prz-censor-action:hover { color:#176B45; border-color:#86c6a0; background:#f0faf3; }
     </style>
+<style>
+@media (max-width: 640px) {
+    #przApp .topbar { flex-wrap: wrap; gap: 8px; }
+    #przApp .topright { min-width: 0; max-width: 100%; flex-wrap: wrap; }
+    #przApp .actorlabel { min-width: 0; max-width: min(42vw, 160px); }
+    #przApp .actorlabel strong { overflow-wrap: anywhere; }
+    #przApp .toolbar .tools, #przApp .batchbar { flex-wrap: wrap; gap: 8px; }
+    #przApp .toolbar select { min-width: 0; max-width: 100%; font-size: 16px; }
+    #przApp .tablewrap { max-width: 100%; overflow-x: auto; }
+    #przApp .griditems { grid-template-columns: repeat(auto-fit, minmax(min(100%, 158px), 1fr)); }
+    #przApp .tile, #przApp .filename { min-width: 0; }
+    #przApp .tilefoot { flex-wrap: wrap; }
+    #przApp .tilefoot .action { min-height: 40px; }
+}
+</style>
 </head>
 
 <body>
