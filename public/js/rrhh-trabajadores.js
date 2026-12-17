@@ -552,129 +552,206 @@ const init = () => {
     }
  }
 
+ let registeredDocsController;
+ document.getElementById('przBackToDirectory')?.addEventListener('click', () => registeredDocsController?.abort());
  async function showDocuments(id) {
+    registeredDocsController?.abort();
+    registeredDocsController = new AbortController();
+    const {signal} = registeredDocsController;
     const profile = directoryRegisteredProfiles.find(item => item.id === 'rrhh:' + id);
     const overlay = document.getElementById('dirEditorOverlay');
     const panel = document.getElementById('przRegisteredDocuments');
     const counter = document.getElementById('przCountDocs');
-    const back = button('Ver ficha registrada', () => {
-        directoryEditClose();
-        if (!d.open) d.showModal();
-        showDetail(id);
-    });
-    const body = resultElement('div', 'rw-results-body');
-    const heading = resultElement('header', 'prz-doc-heading');
-    const logo = document.createElement('img');
-    logo.src = '/images/logo-prz.png';
-    logo.alt = 'PRZ';
-    const title = resultElement('div');
-    title.append(resultElement('h2', '', 'Documentación del trabajador'));
-    if (profile) title.append(resultElement('p', '', przName(profile)));
-    heading.append(logo, title, back);
-    panel.replaceChildren(heading, body);
+    const hero = document.getElementById('przProfileHero');
+    const summary = resultElement('section', 'przPersonal3Ficha');
+    const facts = resultElement('div', 'przP3Grid');
+    for (const [label, value] of [
+        ['Área', profile?.area], ['Jefatura directa', profile?.jefaturaDirecta],
+        ['Título o profesión', profile?.formacion], ['Cargo o función', profile?.cargo],
+        ['Inicio del vínculo', profile?.inicio ? przExecDisplayDate(profile.inicio) : null],
+        ['Estado contractual', profile?.estadoVinculo ? profile.estadoVinculo.replaceAll('_', ' ') : null],
+    ]) {
+        const cell = resultElement('div', 'przP3Cell');
+        cell.append(resultElement('small', '', label), resultElement('strong', '', value || 'Pendiente'));
+        facts.append(cell);
+    }
+    summary.append(resultElement('h3', '', 'Ficha integral · Dirección de Personas y Transparencia Activa'), facts);
+    const status = resultElement('p', 'dirFine', 'Cargando documentación…');
+    status.setAttribute('role', 'status');
+    const library = resultElement('div', 'przDocLibrary');
+    panel.replaceChildren(summary, status, library);
     panel.hidden = false;
+
+    document.getElementById('dirEditorTitle').textContent = 'Ficha del trabajador';
+    const name = profile ? przName(profile) : 'Trabajador registrado';
+    hero.innerHTML = przAvatarMarkup(profile ?? {}, 'przProfileAvatar');
+    const identity = resultElement('div');
+    identity.append(resultElement('h3', '', name));
+    if (profile?.cargo) identity.append(resultElement('p', 'przHeroSub', profile.cargo));
+    if (profile) {
+        const chips = resultElement('div', 'przProfileTypes');
+        chips.innerHTML = przTypeChips(profile);
+        identity.append(chips);
+    }
+    hero.append(identity);
     counter.textContent = ' · ' + (profile?.documentCount ?? 0);
     overlay.classList.add('rrhh-documentos-abiertos');
     overlay.hidden = false;
     overlay.scrollTop = 0;
     document.body.classList.add('przProfileOpen');
     przShowTab('docs');
-    document.querySelector('#przDossierTabs [data-dtab="docs"]').focus();
-    const status = resultElement('p', 'rw-result-note', 'Cargando documentos…');
-    status.setAttribute('role', 'status');
-    body.append(status);
+    const tabs = document.getElementById('przDossierTabs');
+    tabs.querySelector('[data-dtab="docs"]').focus();
+    const openRecord = event => {
+        const tab = event.target.closest('[data-dtab]');
+        if (panel.hidden || !tab || tab.dataset.dtab === 'docs') return;
+        event.stopImmediatePropagation();
+        directoryEditClose();
+        if (!d.open) d.showModal();
+        showDetail(id);
+    };
+    tabs.addEventListener('click', openRecord, {capture: true, signal});
+
     const documents = window.RrhhDocumentos;
+    const typeCodes = {
+        contratos: 'contrato', anexos: 'anexo', curriculum: 'cv', cedula_identidad: 'identidad',
+        liquidaciones: 'liquidacion', permisos: 'permiso', certificados: 'certificado',
+        honorarios: 'boleta', otros: 'otro',
+    };
+    const monthFormat = new Intl.DateTimeFormat('es-CL', {month: 'long'});
 
     try {
         if (!documents) throw Error('No se pudo cargar el módulo de documentación.');
         const types = await documents.tipos(id);
-        const list = resultElement('section', 'rw-result-list');
+        if (signal.aborted) return;
+        const groups = PRZ_DOCUMENT_SECTIONS.map(section => ({...section, types: [], files: []}));
+        const fallback = groups.find(section => section.key === 'otros') || groups.at(-1);
+        const groupByCode = code => groups.find(section => section.tipos.includes(typeCodes[code] || code)) || fallback;
+        for (const type of types) groupByCode(type.codigo).types.push(type);
 
-        async function refreshDocuments() {
-            const files = await documents.listar(id);
-            list.replaceChildren(resultElement('h3', '', 'Archivos del trabajador'));
-            if (!files.length) list.append(resultElement('p', 'rw-result-note', 'Todavía no hay archivos guardados.'));
-            for (const file of files) {
-                const row = resultElement('div', 'rw-worker-row');
-                const info = resultElement('div');
-                info.append(resultElement('strong', '', file.nombre_original),
-                    resultElement('small', '', file.tipo_documento?.nombre || 'Documento'));
-                const actions = resultElement('div', 'rw-results-toolbar');
-                actions.append(button('Ver', () => documents.visualizar(id, file.id)),
-                    button('Descargar', () => documents.descargar(id, file.id)));
-                row.append(info, actions);
-                list.append(row);
-            }
-            document.dispatchEvent(new CustomEvent('rrhh:document-count', {detail: {id, count: files.length}}));
-            if (body.isConnected && !panel.hidden) counter.textContent = ' · ' + files.length;
+        function renderFile(file) {
+            const card = resultElement('article', 'przDocItem');
+            const thumb = button(przDocTypeIcon({nombre: file.nombre_original}), () => documents.visualizar(id, file.id));
+            thumb.className = 'przDocThumb';
+            thumb.setAttribute('aria-label', 'Previsualizar ' + file.nombre_original);
+            const info = resultElement('div', 'przDocInfo');
+            const period = [file.mes ? String(file.mes).padStart(2, '0') : null, file.anio].filter(Boolean).join('/');
+            info.append(resultElement('strong', '', file.nombre_original),
+                resultElement('small', '', [file.tipo_documento?.nombre, period, Math.round(file.tamano / 1024) + ' KB'].filter(Boolean).join(' · ')));
+            const actions = resultElement('div', 'przDocActions');
+            actions.append(button('Ver', () => documents.visualizar(id, file.id)),
+                button('Descargar', () => documents.descargar(id, file.id)));
+            card.append(thumb, info, actions);
+            return card;
         }
 
-        const upload = resultElement('form', 'rw-summary-card');
-        upload.append(resultElement('h3', '', 'Subir documentos'));
-        const fields = resultElement('div', 'rw-grid');
-        const type = document.createElement('select');
-        type.required = true;
-        type.add(new Option('Selecciona un tipo', ''));
-        for (const item of types) type.add(new Option(item.nombre, String(item.id)));
-        const files = document.createElement('input');
-        files.type = 'file';
-        files.multiple = true;
-        files.required = true;
-        files.accept = '.pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx';
-        const year = document.createElement('input');
-        year.type = 'number';
-        year.min = '1900';
-        year.max = '9999';
-        const month = document.createElement('select');
-        month.add(new Option('Selecciona un mes', ''));
-        const format = new Intl.DateTimeFormat('es-CL', {month: 'long'});
-        for (let index = 0; index < 12; index++) {
-            month.add(new Option(format.format(new Date(2024, index, 1)), String(index + 1)));
-        }
-        for (const [title, field] of [['Tipo de documento', type], ['Archivos', files], ['Año', year], ['Mes', month]]) {
-            const label = resultElement('label', '', title);
-            label.append(field);
-            fields.append(label);
-        }
-        const submit = resultElement('button', 'rw-primary', 'Subir archivos');
-        submit.type = 'submit';
-        upload.append(fields, submit);
-        type.addEventListener('change', () => {
-            year.required = month.required = Boolean(types.find(item => String(item.id) === type.value)?.requiere_periodo);
-        });
-        upload.addEventListener('submit', async event => {
-            event.preventDefault();
-            if (submit.disabled) return;
-            submit.disabled = true;
-            status.textContent = 'Subiendo archivos…';
-            try {
-                const saved = await documents.subir({
-                    trabajadorId: id, tipoId: type.value, archivos: files.files, anio: year.value, mes: month.value,
-                    onProgress: (done, total) => { status.textContent = `Subiendo archivos (${done}/${total})…`; },
-                });
-                files.value = '';
-                status.textContent = `${saved.length} archivo(s) guardado(s).`;
-            } catch (error) {
-                status.textContent = error.message;
-            } finally {
-                try {
-                    await refreshDocuments();
-                } catch (error) {
-                    status.textContent += ' No se pudo actualizar la lista. ' + error.message;
+        function renderCategory(group) {
+            const details = resultElement('details', 'przDocCategory');
+            const heading = resultElement('summary');
+            const icon = resultElement('span', 'przDocIcon');
+            icon.innerHTML = przDocIcon(group.icon);
+            const description = resultElement('span', 'przDocHeading');
+            const label = resultElement('small');
+            description.append(resultElement('strong', '', group.label), label);
+            const chevron = resultElement('span', 'przDocChevron', '›');
+            chevron.setAttribute('aria-hidden', 'true');
+            heading.append(icon, description, chevron);
+            const body = resultElement('div', 'przDocCategoryBody');
+            const cards = resultElement('div', 'przDocCards');
+            details.append(heading, body);
+            if (group.types.length) {
+                const upload = resultElement('form');
+                const fields = resultElement('div', 'przDocUpload');
+                const type = document.createElement('select');
+                type.required = true;
+                for (const item of group.types) type.add(new Option(item.nombre, String(item.id)));
+                const year = document.createElement('input');
+                year.type = 'number';
+                year.min = '1900';
+                year.max = '9999';
+                const month = document.createElement('select');
+                month.add(new Option('Selecciona un mes', ''));
+                for (let index = 0; index < 12; index++) {
+                    month.add(new Option(monthFormat.format(new Date(2024, index, 1)), String(index + 1)));
                 }
-                submit.disabled = false;
+                const files = document.createElement('input');
+                files.type = 'file';
+                files.multiple = true;
+                files.required = true;
+                files.accept = '.pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx';
+                for (const [name, field] of [['Tipo de documento', type], ['Año', year], ['Mes', month], ['Seleccionar archivos', files]]) {
+                    const fieldLabel = resultElement('label', field === files ? 'przDocFileLabel' : '', name);
+                    fieldLabel.append(field);
+                    fields.append(fieldLabel);
+                }
+                const submit = resultElement('button', 'przSectionUpload', 'Adjuntar archivos');
+                submit.type = 'submit';
+                const feedback = resultElement('p', 'dirFine');
+                feedback.setAttribute('role', 'status');
+                upload.append(fields, submit, feedback);
+                const updatePeriod = () => {
+                    year.required = month.required = Boolean(group.types.find(item => String(item.id) === type.value)?.requiere_periodo);
+                };
+                type.addEventListener('change', updatePeriod);
+                updatePeriod();
+                upload.addEventListener('submit', async event => {
+                    event.preventDefault();
+                    if (submit.disabled) return;
+                    submit.disabled = true;
+                    feedback.textContent = 'Subiendo archivos…';
+                    try {
+                        const saved = await documents.subir({
+                            trabajadorId: id, tipoId: type.value, archivos: files.files, anio: year.value, mes: month.value,
+                            onProgress: (done, total) => { feedback.textContent = `Subiendo archivos (${done}/${total})…`; },
+                        });
+                        files.value = '';
+                        feedback.textContent = `${saved.length} archivo(s) guardado(s).`;
+                    } catch (error) {
+                        feedback.textContent = error.message;
+                    } finally {
+                        try {
+                            await refreshDocuments();
+                        } catch (error) {
+                            feedback.textContent += ' No se pudo actualizar la lista. ' + error.message;
+                        }
+                        submit.disabled = false;
+                    }
+                });
+                body.append(upload);
+            } else {
+                body.append(resultElement('p', 'przDocHint', 'Este apartado no tiene tipos de documento activos.'));
             }
-        });
+            body.append(cards);
+            library.append(details);
+
+            return () => {
+                label.textContent = `${group.files.length} archivo(s) · ${group.help}`;
+                cards.replaceChildren(...(group.files.length
+                    ? group.files.map(renderFile)
+                    : [resultElement('p', 'przNoFiles', 'Sin documentos en este apartado.')]));
+            };
+        }
+
+        const renderGroups = groups.map(renderCategory);
+        let refreshVersion = 0;
+        async function refreshDocuments() {
+            const version = ++refreshVersion;
+            const files = await documents.listar(id);
+            if (signal.aborted || version !== refreshVersion || !library.isConnected) return;
+            for (const group of groups) group.files = [];
+            for (const file of files) groupByCode(file.tipo_documento?.codigo).files.push(file);
+            renderGroups.forEach(render => render());
+            document.dispatchEvent(new CustomEvent('rrhh:document-count', {detail: {id, count: files.length}}));
+            if (!panel.hidden) counter.textContent = ' · ' + files.length;
+        }
+
         await refreshDocuments();
         status.textContent = '';
-        body.append(upload, list);
-        if (!types.length) {
-            submit.disabled = true;
-            status.textContent = 'No hay tipos de documento activos para cargar archivos.';
-        }
+        status.hidden = true;
     } catch (error) {
+        if (signal.aborted) return;
         status.textContent = error.message;
-        if (error.status !== 403) body.append(button('Reintentar', () => showDocuments(id)));
+        if (error.status !== 403) panel.append(button('Reintentar', () => showDocuments(id)));
     }
  }
  function prepareForm(title) {
