@@ -210,6 +210,76 @@ window.RrhhDocumentos = (() => {
         );
     }
 
+    async function generarPdfCedula(trabajadorId, anversoId, reversoId) {
+        const trabajador = validarId(trabajadorId);
+        const decoded = await Promise.all([anversoId, reversoId].map(async documentoId => {
+            const response = await fetch(`${API}/${trabajador}/${validarId(documentoId)}/preview`, {
+                credentials: 'same-origin',
+                cache: 'no-store',
+            });
+            if (!response.ok) throw new Error('No se pudo abrir una de las caras guardadas de la cédula.');
+            const image = new Image();
+            const url = URL.createObjectURL(await response.blob());
+            try {
+                image.src = url;
+                await image.decode();
+                const canvas = document.createElement('canvas');
+                const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight));
+                canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+                canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+                const context = canvas.getContext('2d', {alpha: false});
+                context.fillStyle = '#fff';
+                context.fillRect(0, 0, canvas.width, canvas.height);
+                context.drawImage(image, 0, 0, canvas.width, canvas.height);
+                const jpeg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.94));
+                if (!jpeg) throw new Error('No se pudo convertir una de las imágenes de la cédula.');
+                return {width: canvas.width, height: canvas.height, jpeg};
+            } finally {
+                URL.revokeObjectURL(url);
+            }
+        }));
+
+        // A4 de una página con dos imágenes JPEG incrustadas.
+        const encoder = new TextEncoder();
+        const parts = [];
+        const offsets = [0];
+        let size = 0;
+        const append = part => {
+            const data = typeof part === 'string' ? encoder.encode(part) : part;
+            parts.push(data);
+            size += data.size ?? data.byteLength;
+        };
+        const object = (...content) => {
+            const number = offsets.length;
+            offsets.push(size);
+            append(`${number} 0 obj\n`);
+            content.forEach(append);
+            append('\nendobj\n');
+        };
+
+        append('%PDF-1.4\n');
+        object('<< /Type /Catalog /Pages 2 0 R >>');
+        object('<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+        object('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Front 4 0 R /Back 5 0 R >> >> /Contents 6 0 R >>');
+        for (const {width, height, jpeg} of decoded) {
+            object(`<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.size} >>\nstream\n`, jpeg, '\nendstream');
+        }
+        const commands = decoded.map(({width, height}, index) => {
+            const scale = Math.min(500 / width, 360 / height);
+            const w = width * scale;
+            const h = height * scale;
+            const x = (595 - w) / 2;
+            const y = (index === 0 ? 620 : 220) - h / 2;
+            return `q ${w.toFixed(3)} 0 0 ${h.toFixed(3)} ${x.toFixed(3)} ${y.toFixed(3)} cm /${index === 0 ? 'Front' : 'Back'} Do Q\n`;
+        }).join('');
+        object(`<< /Length ${encoder.encode(commands).byteLength} >>\nstream\n${commands}endstream`);
+        const xref = size;
+        append(`xref\n0 ${offsets.length}\n0000000000 65535 f \n`);
+        for (const offset of offsets.slice(1)) append(`${String(offset).padStart(10, '0')} 00000 n \n`);
+        append(`trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+        return new File(parts, 'cedula-anverso-reverso.pdf', {type: 'application/pdf'});
+    }
+
     async function eliminar(trabajadorId, documentoId) {
 
         const trabajador = validarId(trabajadorId);
@@ -230,6 +300,7 @@ window.RrhhDocumentos = (() => {
         subir,
         visualizar,
         descargar,
+        generarPdfCedula,
         eliminar
     };
 

@@ -658,6 +658,7 @@ const init = () => {
 
             function refresh() {
                 const previous = host.querySelector('details');
+                const pdfWasOpen = host.querySelector('.przIdPdfOptions')?.open;
                 const modality = previous?.querySelector('.przDocModality')?.value || 'general';
                 const date = previous?.querySelector('.przDocDate')?.value || '';
                 const records = [...group.files].reverse().map(file => {
@@ -672,7 +673,7 @@ const init = () => {
                     }
                     return {
                         id: file.id, nombre: file.nombre_original, mime: file.mime_type, size: file.tamano,
-                        fecha: info.fecha, lado: info.lado,
+                        fecha: info.fecha, lado: info.lado, caras: info.caras,
                     };
                 });
                 host.innerHTML = przIdentitySectionHtml(group, records, profile ?? {}, modality, previous?.open ? ' open' : '');
@@ -681,7 +682,17 @@ const init = () => {
                 feedback.removeAttribute('id');
                 const dateField = details.querySelector('.przDocDate');
                 dateField.value = date;
-                details.querySelector('.przIdNotice').innerHTML = '<strong>Expediente reservado.</strong> Guarda solo lo indispensable para una finalidad laboral justificada. El PDF original y las capturas se almacenan por separado. Un recorte es solo una vista de consulta y no constituye validación del Registro Civil.';
+                const notice = details.querySelector('.przIdNotice');
+                notice.innerHTML = '<strong>Expediente reservado.</strong> Guarda solo lo indispensable para una finalidad laboral justificada. Las imágenes son para consulta y no constituyen validación del Registro Civil.';
+                const original = details.querySelector('.przIdSource');
+                const sides = details.querySelector('.przIdSides').parentElement;
+                sides.querySelector('.przIdFormatLabel').textContent = 'Anverso y reverso';
+                const pdfOptions = resultElement('details', 'przIdPdfOptions');
+                pdfOptions.open = Boolean(pdfWasOpen);
+                pdfOptions.append(resultElement('summary', '', 'Adjuntar PDF existente'), original);
+                original.querySelector('.przIdFormatLabel').remove();
+                original.querySelector('p').textContent = 'Selecciona un PDF que ya tengas escaneado. Puede contener las dos caras.';
+                notice.after(sides, pdfOptions);
                 const unassigned = details.querySelector('.przIdLegacy');
                 if (unassigned) {
                     const container = unassigned.parentElement;
@@ -699,7 +710,7 @@ const init = () => {
                     if (status) status.textContent = message;
                 };
 
-                async function upload(file, side, reportInCrop = false) {
+                async function upload(file, side, reportInCrop = false, faces = null) {
                     if (!file || !type || working) return;
                     const supported = side === 'pdf' ? /\.pdf$/i : /\.(jpe?g|png)$/i;
                     if (!supported.test(file.name)) {
@@ -715,6 +726,7 @@ const init = () => {
                             archivos: [file],
                             observaciones: 'SAVIA_CEDULA:' + JSON.stringify({
                                 lado: side, fecha: dateField.value, modalidad: details.querySelector('.przDocModality').value,
+                                ...(faces ? {caras: faces} : {}),
                             }),
                         });
                         await refreshDocuments();
@@ -725,6 +737,46 @@ const init = () => {
                     } finally {
                         working = false;
                     }
+                }
+
+                const latestFaces = ['anverso', 'reverso'].map(side =>
+                    records.filter(item => item.lado === side && przIdentityPic(item)).at(-1)
+                );
+                if (type && latestFaces.every(Boolean)) {
+                    const ids = latestFaces.map(item => item.id);
+                    const generated = records.find(item => Array.isArray(item.caras)
+                        && item.caras.length === ids.length && item.caras.every((id, index) => id === ids[index]));
+                    const pdfAction = button(generated ? 'Ver PDF generado' : 'Generar PDF', async () => {
+                        if (generated) {
+                            documents.visualizar(id, generated.id);
+                            return;
+                        }
+                        if (working || signal.aborted) return;
+                        working = pdfAction.disabled = true;
+                        setMessage('Generando PDF con las dos caras…');
+                        let pdf;
+                        try {
+                            pdf = await documents.generarPdfCedula(id, ...ids);
+                        } catch (error) {
+                            setMessage(error.message);
+                        } finally {
+                            working = pdfAction.disabled = false;
+                        }
+                        if (pdf && !signal.aborted) {
+                            pdfOptions.open = true;
+                            await upload(pdf, 'pdf', false, ids);
+                        }
+                    });
+                    pdfAction.className = 'przSectionUpload';
+                    const pdfActions = resultElement('div', 'przIdSideButtons');
+                    pdfActions.append(pdfAction);
+                    sides.append(pdfActions);
+                }
+                const pdfEntries = original.querySelectorAll('.przIdPdfEntry');
+                for (const entry of pdfEntries) {
+                    const view = entry.querySelector('[data-doc-view]');
+                    const record = records.find(item => String(item.id) === view.dataset.docView);
+                    if (record?.caras) entry.querySelector('small').textContent = 'PDF generado desde anverso y reverso';
                 }
 
                 uploadPDF.onclick = () => {
