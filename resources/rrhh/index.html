@@ -1371,6 +1371,11 @@ function przERPAfterRender(rows){
     .przProfilePage .przDossierTabs { position: static; }
     #przRegisteredDocuments .przDocUpload { grid-template-columns: minmax(0, 1fr); }
     #przRegisteredDocuments .przDocActions { flex-wrap: wrap; }
+    #przRegisteredDocuments .przIdSideButtons button { min-height: 44px; }
+    .przDocumentsModal { padding: 8px; }
+    .przDocumentsDialog { max-height: calc(100dvh - 16px); }
+    .przDocumentsHeader, .przDocumentsContent, .przDocumentsFooter { padding: 12px; }
+    .przDocumentsFooter button, .przIdCropTools button { min-height: 44px; }
     dialog#rrhhServerDialog { box-sizing: border-box; max-width: calc(100vw - 16px); max-height: 92dvh; padding: 14px; }
     dialog#rrhhServerDialog .rw-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     dialog#rrhhServerDialog input, dialog#rrhhServerDialog select, dialog#rrhhServerDialog textarea { font-size: 16px; }
@@ -1651,23 +1656,27 @@ async function przIdentitySaveSide(side,blob,originalName,sourceKind,pdfSourceId
  const section=$('przDocCategories')?.querySelector('[data-doc-section="identidad"]');if(section)section.open=true;
  przIdentityToast(`${przIdentitySideName(side)} guardado para esta persona. Las vistas previas anteriores permanecen en el historial documental.`);
 }
-function przIdentityOpenCrop(side,file,sourceKind,saveSide=przIdentitySaveSide){
- if(!file||!/^image\/(?:jpeg|png|webp)$/i.test(file.type||'')){alert('Selecciona una imagen JPG, PNG o WebP.');return;}
+function przIdentityOpenCrop(side,file,sourceKind,saveSide=przIdentitySaveSide,retake=null){
+ const fromCamera=sourceKind==='camara';
+ if(!file||!/^image\/(?:jpeg|png|webp|heic|heif)$/i.test(file.type||'')){alert('Selecciona una imagen que el navegador pueda abrir.');return;}
  if(file.size>PRZ_ID_MAX){alert('La imagen supera el límite de 18 MB.');return;}
  const imageUrl=URL.createObjectURL(file),image=new Image();
- image.onerror=()=>{URL.revokeObjectURL(imageUrl);alert('No se pudo abrir esta imagen.');};
+ image.onerror=()=>{URL.revokeObjectURL(imageUrl);alert('No se pudo abrir esta imagen. Prueba con una foto JPG o PNG.');};
  image.onload=()=>{
   URL.revokeObjectURL(imageUrl);
   const owner=saveSide===przIdentitySaveSide?directoryProfiles.find(x=>x.id===currentEditorId):null;
   const pdfOptions=(owner?.documentos||[]).filter(d=>d.tipo==='identidad'&&przIdentityPdf(d));
   const pdfSourceOptions=pdfOptions.map(d=>`<option value="${safe(d.id)}">PDF: ${safe(d.nombre)}</option>`).join('');
   const body=document.createElement('div');body.className='przIdCropPanel';body.innerHTML=`<p class="przIdHelp">Arrastra la imagen dentro del recuadro, mueve el control de tamaño o gírala. Procura incluir las cuatro esquinas y los datos completos. No se alterará ningún PDF original.</p><canvas width="960" height="605" aria-label="Editor de encuadre de cédula"></canvas><div class="przIdCropTools"><label>Escala <input type="range" id="przIdZoom" min="60" max="300" step="1" value="100"><span id="przIdZoomVal">100%</span></label><button class="przIdButton" type="button" id="przIdRotate">Girar 90°</button><button class="przIdButton" type="button" id="przIdReset">Restablecer</button></div><label class="przIdSourceSelect">Origen de esta vista <select id="przIdPdfFuente"><option value="">Imagen o captura independiente</option>${pdfSourceOptions}</select></label><div class="przIdStatus" id="przIdCropFeedback" role="status"></div>`;
-  przDocModalShow(`Encuadrar ${przIdentitySideName(side)}`,'Imagen para el expediente interno',body,'<button type="button" data-doc-cancel>Cancelar</button><button type="button" id="przIdSaveCrop" class="primaryDocAction">Guardar vista de esta cara</button>',true);
+  const retakeButton=retake?'<button type="button" id="przIdRetake">Repetir foto</button>':'';
+  przDocModalShow(`Encuadrar ${przIdentitySideName(side)}`,'Imagen para el expediente interno',body,'<button type="button" data-doc-cancel>Cancelar</button>'+retakeButton+'<button type="button" id="przIdSaveCrop" class="primaryDocAction">Guardar vista de esta cara</button>',true);
+  if(retake) $('przIdRetake').onclick=()=>{przDocModalClose();retake();};
   const canvas=body.querySelector('canvas'),cx=canvas.getContext('2d',{alpha:false}),zoom=body.querySelector('#przIdZoom');
   let angle=0,k=1,dx=0,dy=0,drag=null;
   const dims=()=>angle%180===0?[image.width,image.height]:[image.height,image.width];
+  const fitImage=fromCamera?Math.min:Math.max;
   const draw=()=>{
-   const W=canvas.width,H=canvas.height,[rw,rh]=dims(),fit=Math.max(W/rw,H/rh),factor=fit*k;
+   const W=canvas.width,H=canvas.height,[rw,rh]=dims(),fit=fitImage(W/rw,H/rh),factor=fit*k;
    cx.fillStyle='#eff4f9';cx.fillRect(0,0,W,H);
    cx.save();cx.translate(W/2+dx,H/2+dy);cx.rotate(angle*Math.PI/180);cx.scale(factor,factor);cx.drawImage(image,-image.width/2,-image.height/2);cx.restore();
    cx.strokeStyle='rgba(16,109,178,.9)';cx.lineWidth=5;cx.strokeRect(3,3,W-6,H-6);
@@ -1684,7 +1693,7 @@ function przIdentityOpenCrop(side,file,sourceKind,saveSide=przIdentitySaveSide){
    try{
     // Remover solamente el borde de ayuda del editor del JPEG guardado.
     const target=document.createElement('canvas');target.width=1280;target.height=Math.round(1280/PRZ_ID_RATIO);
-    const tc=target.getContext('2d',{alpha:false}),[rw,rh]=dims(),scale=Math.max(target.width/rw,target.height/rh)*k;
+    const tc=target.getContext('2d',{alpha:false}),[rw,rh]=dims(),scale=fitImage(target.width/rw,target.height/rh)*k;
     tc.fillStyle='#fff';tc.fillRect(0,0,target.width,target.height);tc.save();tc.translate(target.width/2+dx*target.width/canvas.width,target.height/2+dy*target.height/canvas.height);tc.rotate(angle*Math.PI/180);tc.scale(scale,scale);tc.drawImage(image,-image.width/2,-image.height/2);tc.restore();
     const out=await new Promise(resolve=>target.toBlob(resolve,'image/jpeg',.94));if(!out)throw Error('No se pudo generar la vista JPEG.');
     await saveSide(side,out,file.name,sourceKind,body.querySelector('#przIdPdfFuente')?.value||null);przDocModalClose();
@@ -8578,4 +8587,4 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
 </script>
 
-<script src="/js/rrhh-trabajadores.js?v=19"></script>
+<script src="/js/rrhh-trabajadores.js?v=20"></script>

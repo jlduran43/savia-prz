@@ -745,11 +745,11 @@ const init = () => {
                     const zone = region.querySelector('.przIdPasteZone');
                     const frame = region.querySelector('.przIdFrame');
                     const latest = records.filter(item => item.lado === side && przIdentityPic(item)).at(-1);
-                    const openCrop = (file, source) => {
-                        if (!file || !type || working) return;
+                    const openCrop = (file, source, retake = null) => {
+                        if (!file || !type || working || signal.aborted) return;
                         przIdentityOpenCrop(side, file, source, async (face, image) => {
                             await upload(new File([image], face + '.jpg', {type: 'image/jpeg'}), face, true);
-                        });
+                        }, retake);
                     };
                     fileInput.disabled = choose.disabled = paste.disabled = !type;
                     choose.onclick = () => fileInput.click();
@@ -757,6 +757,24 @@ const init = () => {
                         openCrop(fileInput.files[0], 'archivo');
                         fileInput.value = '';
                     };
+                    if (window.matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0) {
+                        const cameraInput = document.createElement('input');
+                        cameraInput.type = 'file';
+                        cameraInput.accept = 'image/*';
+                        cameraInput.setAttribute('capture', 'environment');
+                        cameraInput.hidden = true;
+                        cameraInput.disabled = !type;
+                        const takePhoto = button('Tomar foto', () => cameraInput.click());
+                        takePhoto.className = 'przIdButton przIdCameraButton';
+                        takePhoto.disabled = !type;
+                        takePhoto.setAttribute('aria-label', 'Tomar foto del ' + side);
+                        cameraInput.onchange = () => {
+                            openCrop(cameraInput.files[0], 'camara', () => cameraInput.click());
+                            cameraInput.value = '';
+                        };
+                        choose.before(takePhoto);
+                        region.append(cameraInput);
+                    }
                     if (latest) {
                         const thumbnail = document.createElement('img');
                         thumbnail.alt = przIdentitySideName(side);
