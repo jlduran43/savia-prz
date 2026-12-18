@@ -857,6 +857,7 @@ const init = () => {
                         fileInput.value = '';
                     };
                     let cameraInput;
+                    let startCamera;
                     if (hasTouch) {
                         cameraInput = document.createElement('input');
                         cameraInput.type = 'file';
@@ -865,11 +866,18 @@ const init = () => {
                         cameraInput.className = 'przVisuallyHidden';
                         cameraInput.tabIndex = -1;
                         cameraInput.setAttribute('aria-hidden', 'true');
-                        const takePhoto = button('Tomar foto', () => cameraInput.click());
+                        startCamera = () => {
+                            if (working || signal.aborted) return;
+                            if (!window.RrhhCedulaScanner) { cameraInput.click(); return; }
+                            window.RrhhCedulaScanner.open(side, (file, corrected) => {
+                                openCrop(file, corrected ? 'escaner' : 'camara', startCamera);
+                            }, () => cameraInput.click(), signal);
+                        };
+                        const takePhoto = button('Tomar foto', startCamera);
                         takePhoto.className = 'przIdButton przIdCameraButton';
                         takePhoto.setAttribute('aria-label', 'Tomar foto del ' + side);
                         cameraInput.onchange = () => {
-                            openCrop(cameraInput.files[0], 'camara', () => cameraInput.click());
+                            openCrop(cameraInput.files[0], 'camara', startCamera);
                             cameraInput.value = '';
                         };
                         choose.before(takePhoto);
@@ -887,7 +895,7 @@ const init = () => {
                         frame.onclick = () => documents.visualizar(id, latest.id);
                     } else {
                         frame.disabled = false;
-                        frame.onclick = () => (cameraInput ?? fileInput).click();
+                        frame.onclick = startCamera ?? (() => fileInput.click());
                     }
                     paste.onclick = () => {
                         zone.focus();

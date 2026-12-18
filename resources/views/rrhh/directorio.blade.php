@@ -3,6 +3,7 @@
     <iframe
         src="{{ route('rrhh.directorio') }}"
         title="Directorio Personal PRZ"
+        allow="camera"
         style="
             width:100%;
             height:100%;
