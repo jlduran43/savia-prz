@@ -18,7 +18,7 @@ window.RrhhCedulaScanner = (() => {
         const slope = points.reduce((sum, p) => sum + (p.x - mean.x) * (p.y - mean.y), 0) / variance;
         const offset = mean.y - slope * mean.x;
         const error = points.reduce((sum, p) => sum + Math.abs(p.y - slope * p.x - offset), 0) / points.length;
-        return Math.abs(slope) < .48 && error < 3.5 ? {slope, offset} : null;
+        return Math.abs(slope) < .48 && error < 3.5 ? {slope, offset, support: points.length, error} : null;
     }
 
     function grayscale(image) {
@@ -33,29 +33,15 @@ window.RrhhCedulaScanner = (() => {
     function inspect(image, g = guide(image.width, image.height), gray = grayscale(image)) {
         const {width, height} = image;
         const pixel = (x, y) => gray[y * width + x];
-        let light = 0, dark = 0, bright = 0, sharp = 0, count = 0;
-        for (let y = Math.ceil(g.y + g.h * .15); y < g.y + g.h * .85; y += 2) {
-            for (let x = Math.ceil(g.x + g.w * .15); x < g.x + g.w * .85; x += 2) {
-                const value = pixel(x, y);
-                light += value;
-                dark += value < 45;
-                bright += value > 248;
-                sharp += (pixel(x - 1, y) + pixel(x + 1, y) + pixel(x, y - 1) + pixel(x, y + 1) - 4 * value) ** 2;
-                count++;
-            }
-        }
-        if (!count) return {message: 'No se pudo analizar la imagen.'};
-        const lighting = light / count < 65 || dark / count > .55 ? 'La foto tiene poca luz.' : bright / count > .5 ? 'Revisa si hay reflejos.' : '';
-        if (lighting) return {message: lighting};
-
         function border(horizontal, position, start, length, radius) {
             const points = [];
+            const stride = horizontal ? width : 1;
             for (let i = 0; i < 13; i++) {
                 const along = Math.round(start + length * (.13 + .74 * i / 12));
-                let best = 23, location = null;
+                let best = 18, location = null;
                 for (let across = Math.max(3, Math.round(position - radius)); across <= Math.min((horizontal ? height : width) - 4, position + radius); across++) {
-                    const sample = (offset) => horizontal ? pixel(along, across + offset) : pixel(across + offset, along);
-                    const contrast = Math.abs((sample(2) + sample(3) - sample(-2) - sample(-3)) / 2);
+                    const index = horizontal ? across * width + along : along * width + across;
+                    const contrast = Math.abs((gray[index + 2 * stride] + gray[index + 3 * stride] - gray[index - 2 * stride] - gray[index - 3 * stride]) / 2);
                     const score = contrast - 18 * Math.abs(across - position) / radius;
                     if (score > best) {
                         best = score;
@@ -71,7 +57,7 @@ window.RrhhCedulaScanner = (() => {
         const bottom = border(true, g.y + g.h, g.x, g.w, g.h * .19);
         const left = border(false, g.x, g.y, g.h, g.w * .13);
         const right = border(false, g.x + g.w, g.y, g.h, g.w * .13);
-        if (!top || !bottom || !left || !right) return {message: 'Alinea las cuatro esquinas sobre un fondo contrastante.'};
+        if (!top || !bottom || !left || !right) return null;
         const intersection = (h, v) => {
             const x = (v.slope * h.offset + v.offset) / (1 - v.slope * h.slope);
             return {x, y: h.slope * x + h.offset};
@@ -80,17 +66,75 @@ window.RrhhCedulaScanner = (() => {
         const w = (distance(corners[0], corners[1]) + distance(corners[3], corners[2])) / 2;
         const h = (distance(corners[0], corners[3]) + distance(corners[1], corners[2])) / 2;
         if (corners.some(p => p.x < 2 || p.y < 2 || p.x >= width - 2 || p.y >= height - 2) || w / h < 1.25 || w / h > 2.05 || w < g.w * .7 || h < g.h * .7) {
-            return {message: 'Acerca la cédula y mantén sus bordes dentro del marco.'};
+            return null;
         }
-        if (sharp / count < 90) return {corners, message: 'Mantén la cámara quieta para enfocar.'};
-        return {corners, ready: true, message: 'Encuadre correcto. Mantén la cámara quieta.'};
+        const lines = [top, bottom, left, right];
+        const score = lines.reduce((total, line) => total + line.support - line.error * 2, 0) - 45 * Math.abs(w / h - ratio) + 10 * w * h / (width * height);
+        if (score < 30) return null;
+
+        const minX = Math.min(...corners.map(p => p.x)), maxX = Math.max(...corners.map(p => p.x));
+        const minY = Math.min(...corners.map(p => p.y)), maxY = Math.max(...corners.map(p => p.y));
+        let light = 0, dark = 0, bright = 0, sharp = 0, count = 0;
+        for (let y = Math.ceil(minY + (maxY - minY) * .15); y < maxY - (maxY - minY) * .15; y += 2) {
+            for (let x = Math.ceil(minX + (maxX - minX) * .15); x < maxX - (maxX - minX) * .15; x += 2) {
+                const value = pixel(x, y);
+                light += value;
+                dark += value < 45;
+                bright += value > 248;
+                sharp += (pixel(x - 1, y) + pixel(x + 1, y) + pixel(x, y - 1) + pixel(x, y + 1) - 4 * value) ** 2;
+                count++;
+            }
+        }
+        const quality = !count || light / count < 65 || dark / count > .55 ? 'La foto tiene poca luz.'
+            : bright / count > .5 ? 'Evita reflejos sobre la cédula.'
+            : sharp / count < 90 ? 'Mantén la cámara quieta para enfocar.' : '';
+        return {corners, score, quality, size: w / guide(width, height).w};
+    }
+
+    function findCard(image, gray, centered) {
+        const {width, height} = image;
+        if (centered?.score >= 46) return centered;
+        let best = centered;
+        const maxWidth = Math.min(width * .94, height * .94 * ratio);
+        for (const scale of [1, .80, .64, .50]) {
+            const w = maxWidth * scale, h = w / ratio;
+            if (w < 65 || h < 40) continue;
+            const columns = Math.max(2, Math.ceil((width - w) / (w * .18)));
+            const rows = Math.max(2, Math.ceil((height - h) / (h * .18)));
+            for (let column = 0; column <= columns; column++) {
+                for (let row = 0; row <= rows; row++) {
+                    const candidate = {x: (width - w) * column / columns, y: (height - h) * row / rows, w, h};
+                    const result = inspect(image, candidate, gray);
+                    if (result && (!best || result.score > best.score)) best = result;
+                }
+            }
+        }
+        return best;
+    }
+
+    function guidance(card, width, height) {
+        if (!card) return {message: 'Alinea las cuatro esquinas de la cédula sobre un fondo contrastante.'};
+        const center = card.corners.reduce((sum, p) => ({x: sum.x + p.x / 4, y: sum.y + p.y / 4}), {x: 0, y: 0});
+        const dx = (center.x - width / 2) / width, dy = (center.y - height / 2) / height;
+        const result = {corners: card.corners};
+        if (Math.abs(dx) > .14 || Math.abs(dy) > .14) {
+            const horizontal = Math.abs(dx) > Math.abs(dy);
+            const direction = horizontal ? (dx > 0 ? 'la derecha' : 'la izquierda') : (dy > 0 ? 'abajo' : 'arriba');
+            return {...result, message: `Mueve la cámara hacia ${direction}.`, arrow: {'la derecha': '→', 'la izquierda': '←', abajo: '↓', arriba: '↑'}[direction]};
+        }
+        if (card.corners.some(p => p.x < width * .025 || p.x > width * .975 || p.y < height * .025 || p.y > height * .975)) {
+            return {...result, message: 'Aleja un poco la cámara para incluir las cuatro esquinas.', arrow: '−'};
+        }
+        if (card.size < .68) return {...result, message: 'Acerca un poco la cámara a la cédula.', arrow: '+'};
+        if (card.quality) return {...result, message: card.quality};
+        return {...result, ready: true, message: 'Encuadre correcto. Mantén la cámara quieta.'};
     }
 
     function inspectFrame(image) {
         const {width, height} = image;
         const gray = grayscale(image);
-        const direct = inspect(image, guide(width, height), gray);
-        if (direct.ready) return direct;
+        const directCenter = inspect(image, guide(width, height), gray);
+        if (directCenter?.score >= 46) return guidance(directCenter, width, height);
 
         // Some mobile cameras retain their sensor orientation when the phone rotates.
         // Check the other orientation and map its corners back to the original frame.
@@ -98,11 +142,18 @@ window.RrhhCedulaScanner = (() => {
         for (let y = 0; y < height; y++) {
             for (let x = 0; x < width; x++) rotatedGray[x * height + height - 1 - y] = gray[y * width + x];
         }
-        const rotated = inspect({width: height, height: width}, guide(height, width), rotatedGray);
-        if (rotated.ready || (!direct.corners && rotated.corners)) {
-            return {...rotated, corners: rotated.corners.map(p => ({x: p.y, y: height - 1 - p.x}))};
+        const rotatedImage = {width: height, height: width};
+        const rotatedCenter = inspect(rotatedImage, guide(height, width), rotatedGray);
+        const mapBack = card => ({...card, corners: card.corners.map(p => ({x: p.y, y: height - 1 - p.x}))});
+        if (rotatedCenter?.score >= 46) return guidance(mapBack(rotatedCenter), width, height);
+
+        const direct = findCard(image, gray, directCenter);
+        if (direct?.score >= 46) return guidance(direct, width, height);
+        const rotated = findCard(rotatedImage, rotatedGray, rotatedCenter);
+        if (rotated && (!direct || rotated.score > direct.score)) {
+            return guidance(mapBack(rotated), width, height);
         }
-        return direct;
+        return guidance(direct, width, height);
     }
 
     function rectify(source, corners) {
@@ -140,13 +191,17 @@ window.RrhhCedulaScanner = (() => {
         if (signal?.aborted || document.querySelector('.przScannerDialog[open]')) return;
         const dialog = document.createElement('dialog');
         dialog.className = 'przScannerDialog';
-        dialog.innerHTML = `<header><strong>Escanear ${side === 'anverso' ? 'anverso' : 'reverso'}</strong><button type="button" aria-label="Cerrar cámara" data-scan-close>×</button></header><div class="przScannerView"><video playsinline muted autoplay></video><canvas aria-hidden="true"></canvas></div><p data-scan-help>Coloca la cédula sobre una superficie plana. Alinea las cuatro esquinas y mantén la cámara quieta. La foto se tomará automáticamente.</p><p role="status" aria-live="polite" data-scan-status>Abriendo cámara trasera…</p><progress data-scan-progress max="5" value="0" aria-label="Estabilidad para captura automática"></progress><footer data-scan-actions hidden><button type="button" data-scan-retry>Reintentar escaneo</button></footer>`;
+        dialog.innerHTML = `<header><strong>Escanear ${side === 'anverso' ? 'anverso' : 'reverso'}</strong><button type="button" aria-label="Cerrar cámara" data-scan-close>×</button></header><div class="przScannerView"><video playsinline muted autoplay></video><canvas aria-hidden="true"></canvas><div class="przScannerPrompt" data-scan-prompt aria-hidden="true" hidden></div></div><p data-scan-help>Coloca la cédula sobre una superficie plana y sigue las indicaciones del marco. La foto se tomará automáticamente.</p><p role="status" aria-live="polite" data-scan-status>Abriendo cámara trasera…</p><progress data-scan-progress max="5" value="0" aria-label="Estabilidad para captura automática"></progress><footer data-scan-actions hidden><button type="button" data-scan-retry>Reintentar escaneo</button></footer>`;
         document.body.append(dialog);
         const video = dialog.querySelector('video'), overlay = dialog.querySelector('canvas');
         const status = dialog.querySelector('[data-scan-status]'), progress = dialog.querySelector('[data-scan-progress]');
+        const prompt = dialog.querySelector('[data-scan-prompt]');
         const actions = dialog.querySelector('[data-scan-actions]');
         const sample = document.createElement('canvas'), context = sample.getContext('2d', {willReadFrequently: true});
         let stream, timer, closed = false, busy = false, last, stable = 0, lastFrame = -1, settlingUntil = 0;
+        const screenOrientation = window.screen?.orientation;
+        const orientationKey = () => `${screenOrientation?.angle ?? window.orientation ?? ''}:${window.matchMedia('(orientation: landscape)').matches}`;
+        let previousOrientation = orientationKey();
         function resetOrientation() {
             last = null;
             stable = 0;
@@ -154,13 +209,22 @@ window.RrhhCedulaScanner = (() => {
             progress.value = 0;
             settlingUntil = performance.now() + 300;
         }
+        function checkOrientation() {
+            const current = orientationKey();
+            if (current === previousOrientation) return;
+            previousOrientation = current;
+            resetOrientation();
+            if (video.paused && stream) video.play().catch(() => {});
+        }
         function close() {
             if (closed) return;
             closed = true;
             clearInterval(timer);
             stream?.getTracks().forEach(track => track.stop());
             video.srcObject = null;
-            window.removeEventListener('resize', resetOrientation);
+            window.removeEventListener('resize', checkOrientation);
+            if (screenOrientation?.removeEventListener) screenOrientation.removeEventListener('change', checkOrientation);
+            else window.removeEventListener('orientationchange', checkOrientation);
             video.removeEventListener('resize', resetOrientation);
             signal?.removeEventListener('abort', close);
             dialog.close();
@@ -170,7 +234,9 @@ window.RrhhCedulaScanner = (() => {
         dialog.querySelector('[data-scan-close]').onclick = close;
         dialog.querySelector('[data-scan-retry]').onclick = () => { close(); open(side, onPhoto, signal); };
         signal?.addEventListener('abort', close, {once: true});
-        window.addEventListener('resize', resetOrientation);
+        window.addEventListener('resize', checkOrientation);
+        if (screenOrientation?.addEventListener) screenOrientation.addEventListener('change', checkOrientation);
+        else window.addEventListener('orientationchange', checkOrientation);
         video.addEventListener('resize', resetOrientation);
         dialog.showModal();
 
@@ -180,6 +246,7 @@ window.RrhhCedulaScanner = (() => {
             stream?.getTracks().forEach(track => track.stop());
             video.srcObject = null;
             status.textContent = message;
+            prompt.hidden = true;
             progress.hidden = true;
             actions.hidden = false;
         }
@@ -247,15 +314,32 @@ window.RrhhCedulaScanner = (() => {
                 const result = inspectFrame(context.getImageData(0, 0, sample.width, sample.height));
                 const draw = overlay.getContext('2d'), g = guide(sample.width, sample.height);
                 draw.clearRect(0, 0, overlay.width, overlay.height);
-                draw.strokeStyle = result.ready ? '#4ade80' : '#fff';
+                draw.strokeStyle = 'rgba(255,255,255,.8)';
+                draw.lineWidth = 1.5;
+                draw.setLineDash([6, 4]);
+                draw.strokeRect(g.x, g.y, g.w, g.h);
+                const corners = result.corners || [{x:g.x,y:g.y},{x:g.x+g.w,y:g.y},{x:g.x+g.w,y:g.y+g.h},{x:g.x,y:g.y+g.h}];
+                draw.strokeStyle = result.ready ? '#4ade80' : '#fbbf24';
                 draw.lineWidth = 2;
-                draw.setLineDash(result.corners ? [] : [6, 4]);
+                draw.setLineDash([]);
                 if (result.corners) {
                     draw.beginPath();
                     result.corners.forEach((p, i) => i ? draw.lineTo(p.x, p.y) : draw.moveTo(p.x, p.y));
                     draw.closePath();
                     draw.stroke();
-                } else draw.strokeRect(g.x, g.y, g.w, g.h);
+                }
+                draw.lineWidth = 4;
+                corners.forEach((p,i) => {
+                    const previous = corners[(i+3)%4], next = corners[(i+1)%4];
+                    draw.beginPath();
+                    draw.moveTo(p.x+(previous.x-p.x)*.13,p.y+(previous.y-p.y)*.13);
+                    draw.lineTo(p.x,p.y);
+                    draw.lineTo(p.x+(next.x-p.x)*.13,p.y+(next.y-p.y)*.13);
+                    draw.stroke();
+                });
+                prompt.hidden = !result.arrow && !result.ready;
+                prompt.textContent = result.ready ? '✓ Encuadre correcto' : result.arrow ? `${result.arrow} ${result.message}` : '';
+                prompt.classList.toggle('przScannerReady', Boolean(result.ready));
                 const steady = result.ready && last?.ready && result.corners.every((p, i) => distance(p, last.corners[i]) < 4);
                 stable = steady ? stable + 1 : result.ready ? 1 : 0;
                 progress.value = stable;
