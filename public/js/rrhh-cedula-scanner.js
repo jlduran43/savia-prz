@@ -1,10 +1,10 @@
-window.RrhhCedulaScanner = (() => {
+(typeof window === 'undefined' ? self : window).RrhhCedulaScanner = (() => {
     const ratio = 85.6 / 53.98;
     const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
     function guide(width, height) {
         const landscape = width > height;
-        const w = Math.min(width * .82, height * (landscape ? .80 : .65) * ratio);
+        const w = Math.min(width * .90, height * (landscape ? .86 : .72) * ratio);
         const h = w / ratio;
         return {x: (width - w) / 2, y: (height - h) / 2, w, h};
     }
@@ -202,7 +202,7 @@ window.RrhhCedulaScanner = (() => {
         if (signal?.aborted || document.querySelector('.przScannerDialog[open]')) return;
         const dialog = document.createElement('dialog');
         dialog.className = 'przScannerDialog';
-        dialog.innerHTML = `<header><strong>Escanear ${side === 'anverso' ? 'anverso' : 'reverso'}</strong><button type="button" aria-label="Cerrar cámara" data-scan-close>×</button></header><div class="przScannerView"><video playsinline muted autoplay></video><canvas aria-hidden="true"></canvas><div class="przScannerPrompt" data-scan-prompt aria-hidden="true" hidden></div></div><p data-scan-help>Coloca la cédula sobre una superficie plana y sigue las indicaciones del marco. La foto se tomará automáticamente.</p><p role="status" aria-live="polite" data-scan-status>Abriendo cámara trasera…</p><progress data-scan-progress max="5" value="0" aria-label="Estabilidad para captura automática"></progress><footer data-scan-actions hidden><button type="button" data-scan-retry>Reintentar escaneo</button></footer>`;
+        dialog.innerHTML = `<header><strong>Escanear ${side === 'anverso' ? 'anverso' : 'reverso'}</strong><button type="button" aria-label="Cerrar cámara" data-scan-close>×</button></header><div class="przScannerView"><video playsinline muted autoplay></video><canvas aria-hidden="true"></canvas><div class="przScannerPrompt" data-scan-prompt aria-hidden="true" hidden></div></div><div class="przScannerInfo"><p role="status" aria-live="polite" data-scan-status>Abriendo cámara trasera…</p><progress data-scan-progress max="5" value="0" aria-label="Estabilidad para captura automática"></progress><p data-scan-help>Alinea la cédula y mantén la cámara quieta. La captura es automática.</p><footer data-scan-actions hidden><button type="button" data-scan-retry>Reintentar escaneo</button></footer></div>`;
         document.body.append(dialog);
         const video = dialog.querySelector('video'), overlay = dialog.querySelector('canvas');
         const view = dialog.querySelector('.przScannerView');
@@ -210,7 +210,7 @@ window.RrhhCedulaScanner = (() => {
         const prompt = dialog.querySelector('[data-scan-prompt]');
         const actions = dialog.querySelector('[data-scan-actions]');
         const sample = document.createElement('canvas'), context = sample.getContext('2d', {willReadFrequently: true});
-        let stream, timer, closed = false, busy = false, last, stable = 0, lastFrame = -1, settlingUntil = 0;
+        let stream, timer, worker, request, closed = false, busy = false, last, stable = 0, lastFrame = -1, settlingUntil = 0, orientationVersion = 0;
         const screenOrientation = window.screen?.orientation;
         const orientationAngle = () => screenOrientation?.angle ?? window.orientation ?? 0;
         const landscapeView = () => screenOrientation?.type?.startsWith('landscape') || window.matchMedia('(orientation: landscape)').matches;
@@ -245,6 +245,7 @@ window.RrhhCedulaScanner = (() => {
             stable = 0;
             lastFrame = -1;
             progress.value = 0;
+            orientationVersion++;
             settlingUntil = performance.now() + 300;
         }
         function checkOrientation() {
@@ -255,10 +256,12 @@ window.RrhhCedulaScanner = (() => {
             resetOrientation();
             if (video.paused && stream) video.play().catch(() => {});
         }
-        function close() {
+        function close(keepViewport = false) {
             if (closed) return;
             closed = true;
             clearInterval(timer);
+            worker?.terminate();
+            worker = request = null;
             stream?.getTracks().forEach(track => track.stop());
             video.srcObject = null;
             window.removeEventListener('resize', checkOrientation);
@@ -268,6 +271,7 @@ window.RrhhCedulaScanner = (() => {
             signal?.removeEventListener('abort', close);
             dialog.close();
             dialog.remove();
+            if (keepViewport !== true) window.przCaptureViewport?.(false);
         }
         dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
         dialog.querySelector('[data-scan-close]').onclick = close;
@@ -277,11 +281,14 @@ window.RrhhCedulaScanner = (() => {
         if (screenOrientation?.addEventListener) screenOrientation.addEventListener('change', checkOrientation);
         else window.addEventListener('orientationchange', checkOrientation);
         video.addEventListener('resize', resetOrientation);
+        window.przCaptureViewport?.(true);
         dialog.showModal();
 
         function cameraError(message) {
             if (closed) return;
             clearInterval(timer);
+            worker?.terminate();
+            worker = request = null;
             stream?.getTracks().forEach(track => track.stop());
             video.srcObject = null;
             status.textContent = message;
@@ -290,20 +297,28 @@ window.RrhhCedulaScanner = (() => {
             actions.hidden = false;
         }
 
-        async function take(corners) {
+        function captureSource() {
+            const source = document.createElement('canvas');
+            source.width = Math.min(video.videoWidth, 1920);
+            source.height = Math.round(source.width * video.videoHeight / video.videoWidth);
+            source.getContext('2d').drawImage(video, 0, 0, source.width, source.height);
+            return source;
+        }
+
+        async function take(corners, source) {
             if (closed || busy || !video.videoWidth) return;
             busy = true;
             status.textContent = 'Encuadre correcto. Capturando automáticamente…';
             try {
-                const source = document.createElement('canvas');
-                source.width = Math.min(video.videoWidth, 1920);
-                source.height = Math.round(source.width * video.videoHeight / video.videoWidth);
-                source.getContext('2d').drawImage(video, 0, 0, source.width, source.height);
+                source ??= captureSource();
                 const output = rectify(source, corners.map(p => ({x: p.x * source.width / sample.width, y: p.y * source.height / sample.height})));
                 const [blob, original] = await Promise.all([output, source].map(canvas => new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .95))));
                 if (!blob) throw Error('No se pudo preparar la imagen.');
                 if (closed) return;
-                close();
+                close(true);
+                setTimeout(() => {
+                    if (!document.querySelector('.przDocumentsModal.przCropModal:not([hidden]), .przScannerDialog[open]')) window.przCaptureViewport?.(false);
+                }, 1000);
                 onPhoto(new File([blob], `${side}.jpg`, {type: 'image/jpeg'}), original ? new File([original], `${side}_original.jpg`, {type: 'image/jpeg'}) : null);
             } catch (error) {
                 busy = false;
@@ -337,8 +352,24 @@ window.RrhhCedulaScanner = (() => {
             await video.play();
             if (closed) return;
             syncPreview();
+            try {
+                if (typeof Worker !== 'undefined') {
+                    worker = new Worker('/js/rrhh-cedula-scanner.js?v=10');
+                    worker.onmessage = event => {
+                        const completed = request;
+                        request = null;
+                        if (!closed && !busy && completed?.version === orientationVersion && completed.width === video.videoWidth && completed.height === video.videoHeight) renderDetection(event.data, completed.source);
+                    };
+                    worker.onerror = () => {
+                        worker?.terminate();
+                        worker = request = null;
+                    };
+                }
+            } catch {
+                worker = null;
+            }
             timer = setInterval(() => {
-                if (busy || closed || performance.now() < settlingUntil || video.readyState < 2 || !video.videoWidth || !video.videoHeight || video.currentTime === lastFrame) return;
+                if (busy || closed || request || performance.now() < settlingUntil || video.readyState < 2 || !video.videoWidth || !video.videoHeight || video.currentTime === lastFrame) return;
                 lastFrame = video.currentTime;
                 const sampleWidth = video.videoWidth > video.videoHeight ? 400 : 320;
                 const sampleHeight = Math.round(sampleWidth * video.videoHeight / video.videoWidth);
@@ -348,10 +379,25 @@ window.RrhhCedulaScanner = (() => {
                     last = null;
                     stable = 0;
                     progress.value = 0;
+                    orientationVersion++;
                 }
                 syncPreview();
-                context.drawImage(video, 0, 0, sample.width, sample.height);
-                const result = orientPrompt(inspectFrame(context.getImageData(0, 0, sample.width, sample.height)));
+                const source = stable >= 4 ? captureSource() : null;
+                context.drawImage(source || video, 0, 0, sample.width, sample.height);
+                const image = context.getImageData(0, 0, sample.width, sample.height);
+                if (worker) {
+                    request = {version: orientationVersion, source, width: video.videoWidth, height: video.videoHeight};
+                    try {
+                        worker.postMessage({width: image.width, height: image.height, data: image.data}, [image.data.buffer]);
+                    } catch {
+                        worker.terminate();
+                        worker = request = null;
+                    }
+                } else renderDetection(inspectFrame(image), source);
+            }, 200);
+
+            function renderDetection(detection, source) {
+                const result = orientPrompt(detection);
                 const draw = overlay.getContext('2d'), g = orientedGuide(sample.width, sample.height, Boolean(rotation || result.vertical));
                 draw.clearRect(0, 0, overlay.width, overlay.height);
                 draw.strokeStyle = 'rgba(255,255,255,.8)';
@@ -388,9 +434,9 @@ window.RrhhCedulaScanner = (() => {
                 if (stable >= 5) {
                     const corners = rotation === -90 && result.vertical
                         ? [...result.corners.slice(2), ...result.corners.slice(0, 2)] : result.corners;
-                    take(corners);
+                    take(corners, source);
                 }
-            }, 200);
+            }
         } catch (error) {
             cameraError(error.name === 'NotAllowedError'
                 ? 'Permite el acceso a la cámara en el navegador y vuelve a intentar el escaneo.'
@@ -398,5 +444,6 @@ window.RrhhCedulaScanner = (() => {
         }
     }
 
+    if (typeof window === 'undefined') self.addEventListener('message', event => self.postMessage(inspectFrame(event.data)));
     return {open};
 })();

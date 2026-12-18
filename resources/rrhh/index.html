@@ -350,8 +350,11 @@ window.ExcelJS={Workbook:MiniWorkbook}; window.PRZZipReader=Zip;
 .przDocumentsModal{position:fixed;inset:0;z-index:12000;background:rgba(10,28,51,.73);display:flex;align-items:center;justify-content:center;padding:14px}
 .przDocumentsDialog{width:min(820px,100%);max-height:93vh;display:flex;flex-direction:column;background:white;border-radius:18px;box-shadow:0 18px 64px #041b3490;color:#203348;overflow:hidden}
 .przDocumentsDialog.przViewerDialog{width:min(1030px,100%)}
-.przDocumentsDialog.przCropDialog{display:grid;grid-template-rows:auto minmax(0,1fr) auto;max-height:100%;width:min(760px,100%)}
-.przCropDialog .przDocumentsContent{min-height:0;overflow-y:auto;overscroll-behavior-y:contain}
+.przDocumentsDialog.przCropDialog{display:grid;grid-template-rows:auto minmax(0,1fr) auto;max-height:100%;width:min(980px,100%)}
+.przCropDialog .przDocumentsContent{min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:#93b3ce #edf3f9;scrollbar-gutter:stable;-webkit-overflow-scrolling:touch}
+.przCropDialog .przDocumentsContent::-webkit-scrollbar{width:8px}
+.przCropDialog .przDocumentsContent::-webkit-scrollbar-track{background:#edf3f9}
+.przCropDialog .przDocumentsContent::-webkit-scrollbar-thumb{background:#93b3ce;border-radius:8px}
 .przCropDialog .przDocumentsFooter{background:#fff}
 .przCropDialog .przIdCropFeedback{flex:1 0 100%;margin:0;font-size:12px;color:#265b87}
 .przCropDialog .przIdCropFeedback:empty{display:none}
@@ -361,7 +364,8 @@ window.ExcelJS={Workbook:MiniWorkbook}; window.PRZZipReader=Zip;
 .przIdScanResult strong{display:block;margin-bottom:4px}
 .przIdOriginalPhoto summary{cursor:pointer;font-weight:700;color:#19568e}
 .przIdOriginalPhoto img{display:block;width:100%;max-height:220px;object-fit:contain;margin-top:8px;border-radius:8px;background:#eef3f9}
-.przScannerDialog{width:min(720px,calc(100% - 16px));max-height:calc(100% - 16px);padding:16px;border:0;border-radius:14px;background:#fff;color:#19334c;overflow:auto}
+.przScannerDialog{width:min(920px,calc(100% - 16px));max-height:calc(100% - 16px);padding:12px;border:0;border-radius:14px;background:#fff;color:#19334c;overflow:hidden}
+.przScannerDialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:8px}
 .przScannerDialog::backdrop{background:#0a1c33d9}
 .przScannerDialog header,.przScannerDialog footer{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .przScannerDialog header strong{font-size:18px}
@@ -369,20 +373,22 @@ window.ExcelJS={Workbook:MiniWorkbook}; window.PRZZipReader=Zip;
 .przScannerDialog [data-scan-retry]{background:#1663a1;color:#fff;border-color:#1663a1;flex:1}
 .przScannerDialog [hidden]{display:none!important}
 .przScannerDialog progress{width:100%;height:10px;accent-color:#198754}
-.przScannerDialog p{font-size:14px;margin:10px 0;line-height:1.4}
-.przScannerView{position:relative;width:100%;max-height:52vh;max-height:52dvh;aspect-ratio:4/3;background:#142337;border-radius:10px;overflow:hidden}
+.przScannerDialog p{font-size:14px;margin:0;line-height:1.35}
+.przScannerInfo{display:grid;gap:6px;min-width:0}
+.przScannerView{position:relative;width:100%;min-width:0;min-height:0;max-height:70vh;max-height:70dvh;aspect-ratio:4/3;background:#142337;border-radius:10px;overflow:hidden;touch-action:pan-y}
 .przScannerView video,.przScannerView canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .przScannerView canvas{pointer-events:none}
 .przScannerPrompt{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);max-width:90%;padding:8px 12px;border-radius:9px;background:#382903ed;color:#ffe5a1;text-align:center;font-size:14px;font-weight:750;pointer-events:none}
 .przScannerPrompt.przScannerReady{background:#123c2bed;color:#bdf9d3}
-.przScannerDialog [data-scan-status]{min-height:40px;color:#19568e;font-weight:700}
-@media(max-width:780px){.przScannerDialog{width:100%;max-width:100%;height:100%;max-height:100%;margin:0;border-radius:0;padding:12px;padding-bottom:max(12px,env(safe-area-inset-bottom))}.przScannerDialog .przScannerView{margin-top:12px;max-height:60dvh}}
+.przScannerDialog [data-scan-status]{min-height:20px;color:#19568e;font-weight:700}
+@media(max-width:780px){.przScannerDialog{width:100%;max-width:100%;height:100%;max-height:100%;margin:0;border-radius:0;padding:8px;padding-bottom:max(8px,env(safe-area-inset-bottom))}.przScannerDialog .przScannerView{height:100%;max-height:none;aspect-ratio:auto!important}}
 @media(orientation:landscape) and (max-height:600px){
-  .przScannerDialog[open]{display:grid;grid-template-columns:minmax(0,1fr) minmax(175px,34%);grid-template-rows:auto auto auto auto minmax(0,1fr);gap:8px 14px;width:100%;max-width:100%;height:100%;max-height:100%;margin:0;border-radius:0;padding:10px;overflow:auto}
-  .przScannerDialog header{grid-column:1/-1}
-  .przScannerDialog .przScannerView{grid-column:1;grid-row:2/6;width:100%;height:100%;min-height:0;max-height:none;margin:0;aspect-ratio:auto!important}
-  .przScannerDialog [data-scan-help],.przScannerDialog [data-scan-status],.przScannerDialog progress,.przScannerDialog footer{grid-column:2;margin:0;min-height:0}
-  .przScannerDialog [data-scan-help]{font-size:13px;line-height:1.3}
+  .przScannerDialog[open]{width:100%;max-width:100%;height:100%;max-height:100%;margin:0;border-radius:0;padding:6px max(8px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));gap:5px}
+  .przScannerDialog header strong{font-size:16px}
+  .przScannerDialog .przScannerView{height:100%;max-height:none;aspect-ratio:auto!important}
+  .przScannerDialog .przScannerInfo{grid-template-columns:minmax(0,1fr) minmax(80px,20%);align-items:center;gap:4px 12px}
+  .przScannerDialog [data-scan-help]{display:none}
+  .przScannerDialog footer{grid-column:1/-1}
   .przDocumentsModal.przCropModal{padding:0;align-items:flex-start;height:100vh;height:100dvh}
   .przDocumentsDialog.przCropDialog{width:100%;height:100%;max-height:100%;border-radius:0}
   .przCropDialog .przDocumentsHeader,.przCropDialog .przDocumentsContent,.przCropDialog .przDocumentsFooter{padding:8px 12px}
@@ -675,7 +681,7 @@ body.przProfileOpen{overflow:hidden}
 #przRegisteredDocuments [data-id-capture-step]{scroll-margin-top:150px}
 #przRegisteredDocuments .przIdSide[hidden]{display:none}
 #przRegisteredDocuments .przIdCameraButton{background:#195f98;border-color:#195f98;color:#fff}
-@media (max-width: 780px) {
+@media (max-width: 780px), (any-pointer: coarse) and (max-height: 600px) {
     body.przRegisteredDocsOpen { overflow: visible; }
     body.przRegisteredDocsOpen .wrap { padding: 0; }
     body.przRegisteredDocsOpen .wrap > :not(#dirEditorOverlay, #przDocumentsModal) { display: none !important; }
@@ -1237,8 +1243,8 @@ function przERPAfterRender(rows){
 .przIdLegacy{margin:0;padding:0;list-style:none}
 .przIdLegacy li{padding:7px 9px;border:1px solid #e2ebf5;border-radius:8px;margin-top:6px;display:flex;flex-wrap:wrap;gap:7px;justify-content:space-between;align-items:center;font-size:11px}
 .przIdLegacy strong{overflow-wrap:anywhere;font-size:11px}
-.przIdCropPanel{display:grid;gap:11px;max-width:690px}
-.przIdCropPanel canvas{width:100%;max-height:440px;aspect-ratio:1.586;touch-action:none;cursor:grab;border:2px solid #3986c1;border-radius:12px;background:#ebf0f5}
+.przIdCropPanel{display:grid;gap:11px;width:100%;min-width:0;max-width:none}
+.przIdCropPanel canvas{display:block;width:100%;height:auto;aspect-ratio:1.586;touch-action:pan-y;cursor:grab;border:2px solid #3986c1;border-radius:12px;background:#ebf0f5}
 .przIdCropPanel canvas:active{cursor:grabbing}
 .przIdCropTools{display:flex;flex-wrap:wrap;align-items:center;gap:9px}
 .przIdCropTools label{display:flex;align-items:center;gap:6px;flex:1;min-width:180px;font-size:12px;color:#435c75}
@@ -1772,7 +1778,7 @@ function przIdentityOpenCrop(side,file,sourceKind,saveSide=przIdentitySaveSide,r
   const position=e=>{const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*canvas.width/r.width,y:(e.clientY-r.top)*canvas.height/r.height}};
   canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!canvas.classList.contains('przIdPanning'))return;e.preventDefault();const pt=position(e);drag={x:pt.x-dx,y:pt.y-dy};canvas.setPointerCapture(e.pointerId)});
   canvas.addEventListener('pointermove',e=>{if(!drag)return;const pt=position(e);dx=pt.x-drag.x;dy=pt.y-drag.y;draw()});
-  const stop=()=>{drag=null};canvas.addEventListener('pointerup',stop);canvas.addEventListener('pointercancel',stop);
+  const stop=()=>{drag=null};canvas.addEventListener('pointerup',stop);canvas.addEventListener('pointercancel',stop);canvas.addEventListener('lostpointercapture',stop);
   zoom.addEventListener('input',()=>{k=Number(zoom.value)/100;body.querySelector('#przIdZoomVal').textContent=zoom.value+'%';draw()});
   body.querySelector('#przIdRotate').addEventListener('click',()=>{angle=(angle+90)%360;dx=dy=0;draw()});
   body.querySelector('#przIdReset').addEventListener('click',()=>{angle=0;k=1;dx=dy=0;zoom.value='100';body.querySelector('#przIdZoomVal').textContent='100%';draw()});draw();
@@ -2404,16 +2410,29 @@ function przDocumentRender(p){
  }).join('');przDocFillThumbnails();przIdentityRefresh(p);przDrivingRefresh(p);
 }
 function przDownloadBlob(blob,name,open=false){const href=URL.createObjectURL(blob);const a=document.createElement('a');a.href=href;if(open){a.target='_blank';a.rel='noopener noreferrer'}else a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(href),20000)}
+let przCaptureFrameState=null;
+function przCaptureViewport(active){
+ if(!active){if(przCaptureFrameState){const {frame,style,placeholder,root,overflow}=przCaptureFrameState;frame.style.cssText=style;root.style.overflow=overflow;placeholder.remove();przCaptureFrameState=null;}return;}
+ if(przCaptureFrameState||!window.matchMedia('(any-pointer: coarse)').matches)return;
+ const frame=window.frameElement;if(!frame)return;
+ const root=frame.ownerDocument.documentElement,placeholder=frame.ownerDocument.createElement('div');
+ placeholder.setAttribute('aria-hidden','true');placeholder.style.height=frame.getBoundingClientRect().height+'px';
+ przCaptureFrameState={frame,style:frame.style.cssText,placeholder,root,overflow:root.style.overflow};
+ frame.before(placeholder);root.style.overflow='hidden';
+ Object.assign(frame.style,{position:'fixed',inset:'0',width:'100vw',height:'100dvh',maxWidth:'none',maxHeight:'none',borderRadius:'0',zIndex:'12001'});
+}
+window.addEventListener('pagehide',()=>przCaptureViewport(false));
 function przDocModalShow(title,subtitle,body,footer,viewer=false){
  const overlay=$('przDocumentsModal'),dialog=overlay.querySelector('.przDocumentsDialog');
  const crop=body?.classList?.contains('przIdCropPanel')===true;
+ przCaptureViewport(crop);
  overlay.classList.toggle('przCropModal',crop);
  dialog.classList.toggle('przCropDialog',crop);
  $('przDocumentsModalTitle').textContent=title;$('przDocumentsModalSubtitle').textContent=subtitle;
  $('przDocumentsModalContent').replaceChildren();if(typeof body==='string')$('przDocumentsModalContent').innerHTML=body;else $('przDocumentsModalContent').append(body);
  $('przDocumentsModalFooter').innerHTML=footer||'';dialog.classList.toggle('przViewerDialog',viewer);overlay.hidden=false;$('przDocumentsModalContent').scrollTop=0;dialog.focus({preventScroll:true});
 }
-function przDocModalClose(){if(przDocPreviewUrl){URL.revokeObjectURL(przDocPreviewUrl);przDocPreviewUrl=null} $('przDocumentsModal').hidden=true;$('przDocumentsModalContent').replaceChildren();$('przDocumentsModalContent').onclick=null;przDocPending=null}
+function przDocModalClose(){if(przDocPreviewUrl){URL.revokeObjectURL(przDocPreviewUrl);przDocPreviewUrl=null} $('przDocumentsModal').hidden=true;$('przDocumentsModalContent').replaceChildren();$('przDocumentsModalContent').onclick=null;przDocPending=null;przCaptureViewport(false)}
 $('przDocumentsModalClose').addEventListener('click',przDocModalClose);
 $('przDocumentsModal').addEventListener('click',e=>{if(e.target===$('przDocumentsModal')||e.target.closest('[data-doc-cancel]'))przDocModalClose()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('przDocumentsModal').hidden){e.stopImmediatePropagation();przDocModalClose()}});
@@ -8697,5 +8716,5 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
 </script>
 
-<script src="/js/rrhh-cedula-scanner.js?v=9"></script>
+<script src="/js/rrhh-cedula-scanner.js?v=10"></script>
 <script src="/js/rrhh-trabajadores.js?v=36"></script>
