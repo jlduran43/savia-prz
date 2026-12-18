@@ -353,6 +353,9 @@ window.ExcelJS={Workbook:MiniWorkbook}; window.PRZZipReader=Zip;
 .przDocumentsDialog.przCropDialog{display:grid;grid-template-rows:auto minmax(0,1fr) auto;max-height:100%;width:min(760px,100%)}
 .przCropDialog .przDocumentsContent{min-height:0;overflow-y:auto;overscroll-behavior-y:contain}
 .przCropDialog .przDocumentsFooter{background:#fff}
+.przCropDialog .przIdCropFeedback{flex:1 0 100%;margin:0;font-size:12px;color:#265b87}
+.przCropDialog .przIdCropFeedback:empty{display:none}
+.przCropDialog .primaryDocAction:disabled{opacity:.65;cursor:wait}
 .przDocumentsHeader{display:flex;align-items:start;justify-content:space-between;gap:10px;padding:18px 20px;border-bottom:1px solid #e0eaf2}
 .przDocumentsHeader h3{margin:0;font-size:19px;color:#143d61}
 .przDocumentsHeader p{margin:5px 0 0;font-size:12px;color:#657b90}
@@ -1406,6 +1409,7 @@ function przERPAfterRender(rows){
     .przDocumentsDialog.przCropDialog { max-height: calc(100dvh - 8px - max(8px, env(safe-area-inset-bottom))); }
     .przCropDialog .przDocumentsFooter { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; }
     .przCropDialog .przDocumentsFooter .primaryDocAction { grid-column: 1 / -1; }
+    .przCropDialog .przDocumentsFooter .przIdCropFeedback { grid-column: 1 / -1; }
     .przCropDialog .przDocumentsFooter button { padding: 8px; }
     .przCropDialog .przIdCropTools label { flex-basis: 100%; min-width: 0; }
     dialog#rrhhServerDialog { box-sizing: border-box; max-width: calc(100vw - 16px); max-height: 92dvh; padding: 14px; }
@@ -1705,6 +1709,9 @@ function przIdentityOpenCrop(side,file,sourceKind,saveSide=przIdentitySaveSide,r
   const closeLabel=saveLabel?'Cancelar':'Cerrar vista previa';
   if(!saveLabel)body.querySelector('#przIdCropFeedback').textContent='La vista previa está disponible. Activa el tipo Cédula de identidad en el catálogo de RRHH para guardar la foto.';
   przDocModalShow(`Encuadrar ${przIdentitySideName(side)}`,'Imagen para el expediente interno',body,'<button type="button" data-doc-cancel>'+closeLabel+'</button>'+retakeButton+saveButton,true);
+  const feedback=body.querySelector('#przIdCropFeedback');
+  feedback.classList.add('przIdCropFeedback');
+  $('przDocumentsModalFooter').prepend(feedback);
   if(retake) $('przIdRetake').onclick=()=>{przDocModalClose();retake();};
   const canvas=body.querySelector('canvas'),cx=canvas.getContext('2d',{alpha:false}),zoom=body.querySelector('#przIdZoom');
   const pan=document.createElement('button');pan.type='button';pan.className='przIdButton przIdTouchPan';pan.textContent='Mover imagen';pan.setAttribute('aria-pressed','false');
@@ -1731,7 +1738,9 @@ function przIdentityOpenCrop(side,file,sourceKind,saveSide=przIdentitySaveSide,r
   body.querySelector('#przIdReset').addEventListener('click',()=>{angle=0;k=1;dx=dy=0;zoom.value='100';body.querySelector('#przIdZoomVal').textContent='100%';draw()});draw();
   $('przIdSaveCrop')?.addEventListener('click',async()=>{
    if(!saveLabel)return;
-   const btn=$('przIdSaveCrop'),feedback=body.querySelector('#przIdCropFeedback');btn.disabled=true;
+   const btn=$('przIdSaveCrop');
+   if(btn.disabled)return;
+   btn.disabled=true;feedback.textContent='Guardando la foto…';
    try{
     // Remover solamente el borde de ayuda del editor del JPEG guardado.
     const target=document.createElement('canvas');target.width=1280;target.height=Math.round(1280/PRZ_ID_RATIO);
@@ -8647,4 +8656,4 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
 </script>
 
-<script src="/js/rrhh-trabajadores.js?v=25"></script>
+<script src="/js/rrhh-trabajadores.js?v=26"></script>

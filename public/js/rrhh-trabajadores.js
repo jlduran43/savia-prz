@@ -656,7 +656,7 @@ const init = () => {
             const host = resultElement('div');
             host.style.display = 'contents';
             library.append(host);
-            const type = group.types[0];
+            let type = group.types[0];
             let working = false;
 
             function refresh() {
@@ -717,15 +717,27 @@ const init = () => {
                 if (!type) setMessage('Puedes tomar y revisar una foto. Para guardarla, el catálogo de RRHH debe tener activo el tipo Cédula de identidad.');
 
                 async function upload(file, side, reportInCrop = false, faces = null) {
-                    if (!file || !type || working) return;
+                    if (!file || working || signal.aborted) {
+                        if (reportInCrop) throw Error('No se pudo iniciar el guardado. Vuelve a abrir la ficha o espera que termine la carga pendiente.');
+                        return;
+                    }
                     const supported = side === 'pdf' ? /\.pdf$/i : /\.(jpe?g|png)$/i;
                     if (!supported.test(file.name)) {
-                        setMessage(side === 'pdf' ? 'Selecciona un archivo PDF.' : 'Selecciona una imagen JPG o PNG.');
+                        const message = side === 'pdf' ? 'Selecciona un archivo PDF.' : 'Selecciona una imagen JPG o PNG.';
+                        setMessage(message);
+                        if (reportInCrop) throw Error(message);
                         return;
                     }
                     working = true;
                     setMessage('Guardando documento…');
                     try {
+                        if (!type) {
+                            const catalog = await documents.tipos(id);
+                            type = catalog.find(item => groupByCode(item.codigo) === group);
+                            if (!type) throw Error('El tipo Cédula de identidad no está activo en el catálogo de RRHH.');
+                            types.push(type);
+                            group.types.push(type);
+                        }
                         const saved = await documents.subir({
                             trabajadorId: id,
                             tipoId: type.id,
@@ -836,7 +848,7 @@ const init = () => {
                             if (nextFace !== -1 && !signal.aborted) {
                                 requestAnimationFrame(() => host.querySelector('[data-id-capture-step]')?.focus({preventScroll: true}));
                             }
-                        }, retake, type ? saveLabel : null);
+                        }, retake, saveLabel);
                     };
                     fileInput.disabled = choose.disabled = paste.disabled = false;
                     choose.onclick = () => fileInput.click();

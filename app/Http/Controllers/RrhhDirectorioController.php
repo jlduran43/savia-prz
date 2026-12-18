@@ -19,8 +19,11 @@ class RrhhDirectorioController extends Controller
             'No se encontró el archivo HTML del Directorio Personal.'
         );
 
+        $html = file_get_contents($path);
+        $csrf = '<meta name="csrf-token" content="' . e(csrf_token()) . '">';
+
         return response(
-            file_get_contents($path),
+            str_replace('</head>', $csrf . '</head>', $html),
             200,
             [
                 'Content-Type' => 'text/html; charset=UTF-8',
