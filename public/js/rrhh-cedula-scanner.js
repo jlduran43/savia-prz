@@ -3,7 +3,8 @@ window.RrhhCedulaScanner = (() => {
     const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
     function guide(width, height) {
-        const w = Math.min(width * .82, height * .65 * ratio);
+        const landscape = width > height;
+        const w = Math.min(width * .82, height * (landscape ? .80 : .65) * ratio);
         const h = w / ratio;
         return {x: (width - w) / 2, y: (height - h) / 2, w, h};
     }
@@ -85,6 +86,25 @@ window.RrhhCedulaScanner = (() => {
         return {corners, ready: true, message: 'Encuadre correcto. Mantén la cámara quieta.'};
     }
 
+    function inspectFrame(image) {
+        const {width, height} = image;
+        const gray = grayscale(image);
+        const direct = inspect(image, guide(width, height), gray);
+        if (direct.ready) return direct;
+
+        // Some mobile cameras retain their sensor orientation when the phone rotates.
+        // Check the other orientation and map its corners back to the original frame.
+        const rotatedGray = new Uint8Array(gray.length);
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) rotatedGray[x * height + height - 1 - y] = gray[y * width + x];
+        }
+        const rotated = inspect({width: height, height: width}, guide(height, width), rotatedGray);
+        if (rotated.ready || (!direct.corners && rotated.corners)) {
+            return {...rotated, corners: rotated.corners.map(p => ({x: p.y, y: height - 1 - p.x}))};
+        }
+        return direct;
+    }
+
     function rectify(source, corners) {
         const output = document.createElement('canvas');
         output.width = 1280;
@@ -126,13 +146,22 @@ window.RrhhCedulaScanner = (() => {
         const status = dialog.querySelector('[data-scan-status]'), progress = dialog.querySelector('[data-scan-progress]');
         const actions = dialog.querySelector('[data-scan-actions]');
         const sample = document.createElement('canvas'), context = sample.getContext('2d', {willReadFrequently: true});
-        let stream, timer, closed = false, busy = false, last, stable = 0, lastFrame = -1;
+        let stream, timer, closed = false, busy = false, last, stable = 0, lastFrame = -1, settlingUntil = 0;
+        function resetOrientation() {
+            last = null;
+            stable = 0;
+            lastFrame = -1;
+            progress.value = 0;
+            settlingUntil = performance.now() + 300;
+        }
         function close() {
             if (closed) return;
             closed = true;
             clearInterval(timer);
             stream?.getTracks().forEach(track => track.stop());
             video.srcObject = null;
+            window.removeEventListener('resize', resetOrientation);
+            video.removeEventListener('resize', resetOrientation);
             signal?.removeEventListener('abort', close);
             dialog.close();
             dialog.remove();
@@ -141,6 +170,8 @@ window.RrhhCedulaScanner = (() => {
         dialog.querySelector('[data-scan-close]').onclick = close;
         dialog.querySelector('[data-scan-retry]').onclick = () => { close(); open(side, onPhoto, signal); };
         signal?.addEventListener('abort', close, {once: true});
+        window.addEventListener('resize', resetOrientation);
+        video.addEventListener('resize', resetOrientation);
         dialog.showModal();
 
         function cameraError(message) {
@@ -200,18 +231,20 @@ window.RrhhCedulaScanner = (() => {
             await video.play();
             if (closed) return;
             timer = setInterval(() => {
-                if (busy || closed || video.readyState < 2 || !video.videoWidth || video.currentTime === lastFrame) return;
+                if (busy || closed || performance.now() < settlingUntil || video.readyState < 2 || !video.videoWidth || !video.videoHeight || video.currentTime === lastFrame) return;
                 lastFrame = video.currentTime;
-                const sampleHeight = Math.round(320 * video.videoHeight / video.videoWidth);
-                if (sample.width !== 320 || sample.height !== sampleHeight) {
-                    sample.width = overlay.width = 320;
+                const sampleWidth = video.videoWidth > video.videoHeight ? 400 : 320;
+                const sampleHeight = Math.round(sampleWidth * video.videoHeight / video.videoWidth);
+                if (sample.width !== sampleWidth || sample.height !== sampleHeight) {
+                    sample.width = overlay.width = sampleWidth;
                     sample.height = overlay.height = sampleHeight;
                     dialog.querySelector('.przScannerView').style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
                     last = null;
                     stable = 0;
+                    progress.value = 0;
                 }
                 context.drawImage(video, 0, 0, sample.width, sample.height);
-                const result = inspect(context.getImageData(0, 0, sample.width, sample.height));
+                const result = inspectFrame(context.getImageData(0, 0, sample.width, sample.height));
                 const draw = overlay.getContext('2d'), g = guide(sample.width, sample.height);
                 draw.clearRect(0, 0, overlay.width, overlay.height);
                 draw.strokeStyle = result.ready ? '#4ade80' : '#fff';
