@@ -112,18 +112,16 @@ window.RrhhCedulaScanner = (() => {
     }
 
     async function open(side, onPhoto, onFallback, signal) {
-        if (!navigator.mediaDevices?.getUserMedia || signal?.aborted) {
-            if (!signal?.aborted) onFallback();
-            return;
-        }
+        if (signal?.aborted || document.querySelector('.przScannerDialog[open]')) return;
         const dialog = document.createElement('dialog');
         dialog.className = 'przScannerDialog';
-        dialog.innerHTML = `<header><strong>Escanear ${side === 'anverso' ? 'anverso' : 'reverso'}</strong><button type="button" aria-label="Cerrar cámara" data-scan-close>×</button></header><p>Coloca la cédula sobre una superficie plana y alinea las cuatro esquinas.</p><div class="przScannerView"><video playsinline muted autoplay></video><canvas aria-hidden="true"></canvas></div><p role="status" aria-live="polite" data-scan-status>Abriendo cámara…</p><footer><button type="button" data-scan-fallback>Usar cámara del teléfono</button><button type="button" data-scan-capture disabled>Tomar foto</button></footer>`;
+        dialog.innerHTML = `<header><strong>Escanear ${side === 'anverso' ? 'anverso' : 'reverso'}</strong><button type="button" aria-label="Cerrar cámara" data-scan-close>×</button></header><div class="przScannerView"><video playsinline muted autoplay></video><canvas aria-hidden="true"></canvas></div><p data-scan-help>Coloca la cédula sobre una superficie plana. Alinea las cuatro esquinas y mantén la cámara quieta. La foto se tomará automáticamente.</p><p role="status" aria-live="polite" data-scan-status>Abriendo cámara trasera…</p><progress data-scan-progress max="5" value="0" aria-label="Estabilidad para captura automática"></progress><footer data-scan-actions hidden><button type="button" data-scan-retry>Reintentar escaneo</button><button type="button" data-scan-fallback>Captura manual sin escaneo</button></footer>`;
         document.body.append(dialog);
         const video = dialog.querySelector('video'), overlay = dialog.querySelector('canvas');
-        const status = dialog.querySelector('[data-scan-status]'), capture = dialog.querySelector('[data-scan-capture]');
+        const status = dialog.querySelector('[data-scan-status]'), progress = dialog.querySelector('[data-scan-progress]');
+        const actions = dialog.querySelector('[data-scan-actions]');
         const sample = document.createElement('canvas'), context = sample.getContext('2d', {willReadFrequently: true});
-        let stream, timer, closed = false, busy = false, last, stable = 0;
+        let stream, timer, closed = false, busy = false, last, stable = 0, lastFrame = -1;
         function close() {
             if (closed) return;
             closed = true;
@@ -136,15 +134,25 @@ window.RrhhCedulaScanner = (() => {
         }
         dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
         dialog.querySelector('[data-scan-close]').onclick = close;
+        dialog.querySelector('[data-scan-retry]').onclick = () => { close(); open(side, onPhoto, onFallback, signal); };
         dialog.querySelector('[data-scan-fallback]').onclick = () => { close(); onFallback(); };
         signal?.addEventListener('abort', close, {once: true});
         dialog.showModal();
 
+        function cameraError(message) {
+            if (closed) return;
+            clearInterval(timer);
+            stream?.getTracks().forEach(track => track.stop());
+            video.srcObject = null;
+            status.textContent = message;
+            progress.hidden = true;
+            actions.hidden = false;
+        }
+
         async function take(corners) {
             if (closed || busy || !video.videoWidth) return;
             busy = true;
-            capture.disabled = true;
-            status.textContent = 'Preparando fotografía…';
+            status.textContent = 'Encuadre correcto. Capturando automáticamente…';
             try {
                 const source = document.createElement('canvas');
                 source.width = Math.min(video.videoWidth, 1920);
@@ -158,27 +166,46 @@ window.RrhhCedulaScanner = (() => {
                 onPhoto(new File([blob], `${side}.jpg`, {type: 'image/jpeg'}), Boolean(corners));
             } catch (error) {
                 busy = false;
-                capture.disabled = false;
                 stable = 0;
+                last = null;
+                progress.value = 0;
                 status.textContent = error.message;
             }
         }
 
-        capture.onclick = () => take(last?.corners);
         try {
-            stream = await navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: {ideal: 'environment'}, width: {ideal: 1920}, height: {ideal: 1080}}});
+            if (!navigator.mediaDevices?.getUserMedia) {
+                cameraError('El escaneo necesita acceso a la cámara desde una conexión HTTPS.');
+                return;
+            }
+            const dimensions = {width: {ideal: 1920}, height: {ideal: 1080}};
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({audio: false, video: {...dimensions, facingMode: {exact: 'environment'}}});
+            } catch (error) {
+                if (closed) return;
+                if (!['OverconstrainedError', 'NotFoundError'].includes(error.name)) throw error;
+                stream = await navigator.mediaDevices.getUserMedia({audio: false, video: {...dimensions, facingMode: {ideal: 'environment'}}});
+            }
             if (closed) { stream.getTracks().forEach(track => track.stop()); return; }
+            const track = stream.getVideoTracks()[0];
+            if (track?.getCapabilities?.().focusMode?.includes('continuous')) {
+                track.applyConstraints({...track.getConstraints(), advanced: [{focusMode: 'continuous'}]}).catch(() => {});
+            }
+            track?.addEventListener('ended', () => cameraError('Se interrumpió el acceso a la cámara. Vuelve a intentar el escaneo.'), {once: true});
             video.srcObject = stream;
             await video.play();
             if (closed) return;
-            sample.width = 320;
-            sample.height = Math.round(320 * video.videoHeight / video.videoWidth);
-            overlay.width = sample.width;
-            overlay.height = sample.height;
-            dialog.querySelector('.przScannerView').style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
-            capture.disabled = false;
             timer = setInterval(() => {
-                if (busy || closed || video.readyState < 2) return;
+                if (busy || closed || video.readyState < 2 || !video.videoWidth || video.currentTime === lastFrame) return;
+                lastFrame = video.currentTime;
+                const sampleHeight = Math.round(320 * video.videoHeight / video.videoWidth);
+                if (sample.width !== 320 || sample.height !== sampleHeight) {
+                    sample.width = overlay.width = 320;
+                    sample.height = overlay.height = sampleHeight;
+                    dialog.querySelector('.przScannerView').style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
+                    last = null;
+                    stable = 0;
+                }
                 context.drawImage(video, 0, 0, sample.width, sample.height);
                 const result = inspect(context.getImageData(0, 0, sample.width, sample.height));
                 const draw = overlay.getContext('2d'), g = guide(sample.width, sample.height);
@@ -193,16 +220,16 @@ window.RrhhCedulaScanner = (() => {
                     draw.stroke();
                 } else draw.strokeRect(g.x, g.y, g.w, g.h);
                 const steady = result.ready && last?.ready && result.corners.every((p, i) => distance(p, last.corners[i]) < 4);
-                stable = steady ? stable + 1 : 0;
+                stable = steady ? stable + 1 : result.ready ? 1 : 0;
+                progress.value = stable;
                 if (status.textContent !== result.message) status.textContent = result.message;
                 last = result;
-                if (stable >= 4) take(result.corners);
+                if (stable >= 5) take(result.corners);
             }, 200);
-        } catch {
-            if (!closed) {
-                stream?.getTracks().forEach(track => track.stop());
-                status.textContent = 'No se pudo abrir la cámara en el navegador. Puedes usar la cámara del teléfono.';
-            }
+        } catch (error) {
+            cameraError(error.name === 'NotAllowedError'
+                ? 'Permite el acceso a la cámara en el navegador y vuelve a intentar el escaneo.'
+                : 'No se pudo abrir la cámara. Comprueba que esté disponible y vuelve a intentarlo.');
         }
     }
 

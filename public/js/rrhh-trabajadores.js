@@ -868,7 +868,10 @@ const init = () => {
                         cameraInput.setAttribute('aria-hidden', 'true');
                         startCamera = () => {
                             if (working || signal.aborted) return;
-                            if (!window.RrhhCedulaScanner) { cameraInput.click(); return; }
+                            if (!window.RrhhCedulaScanner) {
+                                alert('No se pudo cargar el escáner de cédula. Actualiza la página y vuelve a intentar.');
+                                return;
+                            }
                             window.RrhhCedulaScanner.open(side, (file, corrected) => {
                                 openCrop(file, corrected ? 'escaner' : 'camara', startCamera);
                             }, () => cameraInput.click(), signal);
