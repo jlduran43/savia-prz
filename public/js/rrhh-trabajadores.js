@@ -833,7 +833,7 @@ const init = () => {
 
                 for (const [index, side] of ['anverso', 'reverso'].entries()) {
                     const region = details.querySelector(`[data-prz-id-side="${side}"]`);
-                    region.hidden = nextFace !== -1 && nextFace !== index;
+                    region.hidden = nextFace !== -1 && nextFace !== index && !latestFaces[index];
                     const fileInput = region.querySelector('.przIdImageInput');
                     const choose = region.querySelector('[data-prz-id-choose]');
                     const paste = region.querySelector('[data-prz-id-paste]');
@@ -842,7 +842,7 @@ const init = () => {
                     const latest = latestFaces[index];
                     const openCrop = (file, source, retake = null) => {
                         if (!file || working || signal.aborted) return;
-                        const saveLabel = nextFace === 0 ? 'Guardar y continuar' : 'Guardar vista de esta cara';
+                        const saveLabel = 'Guardar vista de esta cara';
                         przIdentityOpenCrop(side, file, source, async (face, image) => {
                             await upload(new File([image], face + '.jpg', {type: 'image/jpeg'}), face, true);
                             if (nextFace !== -1 && !signal.aborted) {
@@ -876,6 +876,7 @@ const init = () => {
                         region.append(cameraInput);
                     }
                     if (latest) {
+                        region.querySelector('.przIdCount').textContent = 'Guardado';
                         const thumbnail = document.createElement('img');
                         thumbnail.alt = przIdentitySideName(side);
                         thumbnail.addEventListener('error', () => {
