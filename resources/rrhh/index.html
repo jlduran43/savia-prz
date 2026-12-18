@@ -1710,7 +1710,7 @@ async function przIdentitySaveSide(side,blob,originalName,sourceKind,pdfSourceId
  const section=$('przDocCategories')?.querySelector('[data-doc-section="identidad"]');if(section)section.open=true;
  przIdentityToast(`${przIdentitySideName(side)} guardado para esta persona. Las vistas previas anteriores permanecen en el historial documental.`);
 }
-function przIdentityOpenCrop(side,file,sourceKind,saveSide=przIdentitySaveSide,retake=null,saveLabel='Guardar vista de esta cara'){
+function przIdentityOpenCrop(side,file,sourceKind,saveSide=przIdentitySaveSide,retake=null,saveLabel='Guardar vista de esta cara',scanMessage=''){
  const fromCamera=sourceKind==='camara';
  if(!file||!/^image\/(?:jpeg|png|webp|heic|heif)$/i.test(file.type||'')){alert('Selecciona una imagen que el navegador pueda abrir.');return;}
  if(file.size>PRZ_ID_MAX){alert('La imagen supera el límite de 18 MB.');return;}
@@ -1727,6 +1727,7 @@ function przIdentityOpenCrop(side,file,sourceKind,saveSide=przIdentitySaveSide,r
   const closeLabel=saveLabel?'Cancelar':'Cerrar vista previa';
   if(!saveLabel)body.querySelector('#przIdCropFeedback').textContent='La vista previa está disponible. Activa el tipo Cédula de identidad en el catálogo de RRHH para guardar la foto.';
   przDocModalShow(`Encuadrar ${przIdentitySideName(side)}`,'Imagen para el expediente interno',body,'<button type="button" data-doc-cancel>'+closeLabel+'</button>'+retakeButton+saveButton,true);
+  if(scanMessage){const scanStatus=document.createElement('p');scanStatus.className='przIdNotice';scanStatus.setAttribute('role','status');scanStatus.textContent=scanMessage;body.prepend(scanStatus);}
   const feedback=body.querySelector('#przIdCropFeedback');
   feedback.classList.add('przIdCropFeedback');
   $('przDocumentsModalFooter').prepend(feedback);
@@ -8678,5 +8679,5 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
 </script>
 
-<script src="/js/rrhh-cedula-scanner.js?v=2"></script>
-<script src="/js/rrhh-trabajadores.js?v=29"></script>
+<script src="/js/rrhh-cedula-scanner.js?v=3"></script>
+<script src="/js/rrhh-trabajadores.js?v=30"></script>

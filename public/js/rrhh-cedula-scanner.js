@@ -233,5 +233,36 @@ window.RrhhCedulaScanner = (() => {
         }
     }
 
-    return {open};
+    async function analyzePhoto(file) {
+        const url = URL.createObjectURL(file);
+        try {
+            const image = new Image();
+            image.src = url;
+            await image.decode();
+            const source = document.createElement('canvas');
+            const scale = Math.min(1, 1920 / Math.max(image.naturalWidth, image.naturalHeight));
+            source.width = Math.max(1, Math.round(image.naturalWidth * scale));
+            source.height = Math.max(1, Math.round(image.naturalHeight * scale));
+            source.getContext('2d').drawImage(image, 0, 0, source.width, source.height);
+
+            const sample = document.createElement('canvas');
+            sample.width = 320;
+            sample.height = Math.max(1, Math.round(320 * source.height / source.width));
+            const context = sample.getContext('2d', {willReadFrequently: true});
+            context.drawImage(source, 0, 0, sample.width, sample.height);
+            const result = inspect(context.getImageData(0, 0, sample.width, sample.height));
+            const output = result.ready ? rectify(source, result.corners.map(p => ({x: p.x * source.width / sample.width, y: p.y * source.height / sample.height}))) : source;
+            const blob = await new Promise(resolve => output.toBlob(resolve, 'image/jpeg', .95));
+            if (!blob) throw Error('No se pudo preparar la imagen.');
+            return {
+                file: new File([blob], 'cedula.jpg', {type: 'image/jpeg'}),
+                corrected: Boolean(result.ready),
+                message: result.ready ? 'Encuadre detectado y perspectiva ajustada. Revisa los datos antes de guardar.' : result.message + ' Revisa la foto o repite la captura.',
+            };
+        } finally {
+            URL.revokeObjectURL(url);
+        }
+    }
+
+    return {open, analyzePhoto};
 })();

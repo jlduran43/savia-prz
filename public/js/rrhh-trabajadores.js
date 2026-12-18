@@ -840,7 +840,7 @@ const init = () => {
                     const zone = region.querySelector('.przIdPasteZone');
                     const frame = region.querySelector('.przIdFrame');
                     const latest = latestFaces[index];
-                    const openCrop = (file, source, retake = null) => {
+                    const openCrop = (file, source, retake = null, scanMessage = '') => {
                         if (!file || working || signal.aborted) return;
                         const saveLabel = 'Guardar vista de esta cara';
                         przIdentityOpenCrop(side, file, source, async (face, image) => {
@@ -848,7 +848,7 @@ const init = () => {
                             if (nextFace !== -1 && !signal.aborted) {
                                 requestAnimationFrame(() => host.querySelector('[data-id-capture-step]')?.focus({preventScroll: true}));
                             }
-                        }, retake, saveLabel);
+                        }, retake, saveLabel, scanMessage);
                     };
                     fileInput.disabled = choose.disabled = paste.disabled = false;
                     choose.onclick = () => fileInput.click();
@@ -868,22 +868,35 @@ const init = () => {
                         cameraInput.setAttribute('aria-hidden', 'true');
                         startCamera = () => {
                             if (working || signal.aborted) return;
+                            cameraInput.click();
+                        };
+                        const startScanner = () => {
+                            if (working || signal.aborted) return;
                             if (!window.RrhhCedulaScanner) {
                                 alert('No se pudo cargar el escáner de cédula. Actualiza la página y vuelve a intentar.');
                                 return;
                             }
                             window.RrhhCedulaScanner.open(side, (file, corrected) => {
-                                openCrop(file, corrected ? 'escaner' : 'camara', startCamera);
-                            }, () => cameraInput.click(), signal);
+                                openCrop(file, corrected ? 'escaner' : 'camara', startScanner);
+                            }, startCamera, signal);
                         };
                         const takePhoto = button('Tomar foto', startCamera);
                         takePhoto.className = 'przIdButton przIdCameraButton';
                         takePhoto.setAttribute('aria-label', 'Tomar foto del ' + side);
-                        cameraInput.onchange = () => {
-                            openCrop(cameraInput.files[0], 'camara', startCamera);
+                        const scanPhoto = button('Escaneo automático', startScanner);
+                        scanPhoto.className = 'przIdButton';
+                        cameraInput.onchange = async () => {
+                            const file = cameraInput.files[0];
                             cameraInput.value = '';
+                            if (!file || signal.aborted) return;
+                            try {
+                                const result = await window.RrhhCedulaScanner.analyzePhoto(file);
+                                openCrop(result.file, result.corrected ? 'escaner' : 'camara', startCamera, result.message);
+                            } catch {
+                                openCrop(file, 'camara', startCamera, 'Revisa el encuadre y la nitidez antes de guardar.');
+                            }
                         };
-                        choose.before(takePhoto);
+                        choose.before(takePhoto, scanPhoto);
                         region.append(cameraInput);
                     }
                     if (latest) {
