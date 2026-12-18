@@ -889,11 +889,16 @@ const init = () => {
                             const file = cameraInput.files[0];
                             cameraInput.value = '';
                             if (!file || signal.aborted) return;
+                            takePhoto.disabled = true;
+                            takePhoto.textContent = 'Analizando foto…';
                             try {
                                 const result = await window.RrhhCedulaScanner.analyzePhoto(file);
                                 openCrop(result.file, result.corrected ? 'escaner' : 'camara', startCamera, result.message);
                             } catch {
                                 openCrop(file, 'camara', startCamera, 'Revisa el encuadre y la nitidez antes de guardar.');
+                            } finally {
+                                takePhoto.disabled = false;
+                                takePhoto.textContent = 'Tomar foto';
                             }
                         };
                         choose.before(takePhoto, scanPhoto);

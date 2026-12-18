@@ -17,16 +17,20 @@ window.RrhhCedulaScanner = (() => {
         const slope = points.reduce((sum, p) => sum + (p.x - mean.x) * (p.y - mean.y), 0) / variance;
         const offset = mean.y - slope * mean.x;
         const error = points.reduce((sum, p) => sum + Math.abs(p.y - slope * p.x - offset), 0) / points.length;
-        return Math.abs(slope) < .48 && error < 3.5 ? {slope, offset} : null;
+        return Math.abs(slope) < .48 && error < 3.5 ? {slope, offset, support: points.length, error} : null;
     }
 
-    function inspect(image) {
+    function grayscale(image) {
         const {width, height, data} = image;
-        const g = guide(width, height);
         const gray = new Uint8Array(width * height);
         for (let i = 0; i < gray.length; i++) {
             gray[i] = .299 * data[i * 4] + .587 * data[i * 4 + 1] + .114 * data[i * 4 + 2];
         }
+        return gray;
+    }
+
+    function inspect(image, g = guide(image.width, image.height), gray = grayscale(image)) {
+        const {width, height} = image;
         const pixel = (x, y) => gray[y * width + x];
         let light = 0, dark = 0, bright = 0, sharp = 0, count = 0;
         for (let y = Math.ceil(g.y + g.h * .15); y < g.y + g.h * .85; y += 2) {
@@ -77,7 +81,36 @@ window.RrhhCedulaScanner = (() => {
             return {message: 'Acerca la cédula y mantén sus bordes dentro del marco.'};
         }
         if (sharp / count < 90) return {corners, message: 'Mantén la cámara quieta para enfocar.'};
-        return {corners, ready: true, message: 'Encuadre correcto. Mantén la cámara quieta.'};
+        const lines = [top, bottom, left, right];
+        const score = lines.reduce((total, line) => total + line.support - line.error * 2, 0)
+            - 45 * Math.abs(w / h - ratio) + 10 * w * h / (width * height);
+        return {corners, ready: true, score, message: 'Encuadre correcto. Mantén la cámara quieta.'};
+    }
+
+    function inspectPhoto(image) {
+        const {width, height} = image;
+        const gray = grayscale(image);
+        const centered = inspect(image, guide(width, height), gray);
+        let best = centered;
+        const maxWidth = Math.min(width * .94, height * .94 * ratio);
+
+        // A photo taken in the native camera has no alignment guide. Search multiple
+        // plausible card sizes and positions and keep the strongest complete outline.
+        for (const scale of [1, .85, .70, .55]) {
+            const w = maxWidth * scale, h = w / ratio;
+            if (w < 70 || h < 44) continue;
+            const columns = Math.max(4, Math.ceil((width - w) / (w * .1)));
+            const rows = Math.max(4, Math.ceil((height - h) / (h * .15)));
+            for (let column = 0; column <= columns; column++) {
+                for (let row = 0; row <= rows; row++) {
+                    const horizontal = column / columns, vertical = row / rows;
+                    const candidate = {x: (width - w) * horizontal, y: (height - h) * vertical, w, h};
+                    const result = inspect(image, candidate, gray);
+                    if (result.ready && (!best.ready || result.score > best.score)) best = result;
+                }
+            }
+        }
+        return best;
     }
 
     function rectify(source, corners) {
@@ -246,18 +279,27 @@ window.RrhhCedulaScanner = (() => {
             source.getContext('2d').drawImage(image, 0, 0, source.width, source.height);
 
             const sample = document.createElement('canvas');
-            sample.width = 320;
-            sample.height = Math.max(1, Math.round(320 * source.height / source.width));
+            const sampleScale = Math.min(320 / source.width, 640 / source.height);
+            sample.width = Math.max(1, Math.round(source.width * sampleScale));
+            sample.height = Math.max(1, Math.round(source.height * sampleScale));
             const context = sample.getContext('2d', {willReadFrequently: true});
             context.drawImage(source, 0, 0, sample.width, sample.height);
-            const result = inspect(context.getImageData(0, 0, sample.width, sample.height));
-            const output = result.ready ? rectify(source, result.corners.map(p => ({x: p.x * source.width / sample.width, y: p.y * source.height / sample.height}))) : source;
+            const result = inspectPhoto(context.getImageData(0, 0, sample.width, sample.height));
+            let output = source;
+            if (result.ready) {
+                const center = result.corners.reduce((sum, p) => ({x: sum.x + p.x / 4, y: sum.y + p.y / 4}), {x: 0, y: 0});
+                const padded = result.corners.map(p => ({
+                    x: (center.x + (p.x - center.x) * 1.035) * source.width / sample.width,
+                    y: (center.y + (p.y - center.y) * 1.035) * source.height / sample.height,
+                }));
+                output = rectify(source, padded);
+            }
             const blob = await new Promise(resolve => output.toBlob(resolve, 'image/jpeg', .95));
             if (!blob) throw Error('No se pudo preparar la imagen.');
             return {
                 file: new File([blob], 'cedula.jpg', {type: 'image/jpeg'}),
                 corrected: Boolean(result.ready),
-                message: result.ready ? 'Encuadre detectado y perspectiva ajustada. Revisa los datos antes de guardar.' : result.message + ' Revisa la foto o repite la captura.',
+                message: result.ready ? 'Carnet recortado automáticamente. Revisa que las cuatro esquinas y el texto estén completos antes de guardar.' : 'No se pudo detectar el encuadre completo. Ajusta la foto o repite la captura sobre un fondo contrastante.',
             };
         } finally {
             URL.revokeObjectURL(url);
