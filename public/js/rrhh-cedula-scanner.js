@@ -29,7 +29,7 @@ window.RrhhCedulaScanner = (() => {
         return gray;
     }
 
-    function inspect(image, g = guide(image.width, image.height), gray = grayscale(image)) {
+    function inspect(image, g = guide(image.width, image.height), gray = grayscale(image), still = false) {
         const {width, height} = image;
         const pixel = (x, y) => gray[y * width + x];
         let light = 0, dark = 0, bright = 0, sharp = 0, count = 0;
@@ -43,14 +43,15 @@ window.RrhhCedulaScanner = (() => {
                 count++;
             }
         }
-        if (!count || light / count < 65 || dark / count > .55) return {message: 'Busca más luz.'};
-        if (bright / count > .5) return {message: 'Evita reflejos y exceso de luz.'};
+        if (!count) return {message: 'No se pudo analizar la imagen.'};
+        const lighting = light / count < 65 || dark / count > .55 ? 'La foto tiene poca luz.' : bright / count > .5 ? 'Revisa si hay reflejos.' : '';
+        if (lighting && !still) return {message: lighting};
 
         function border(horizontal, position, start, length, radius) {
             const points = [];
             for (let i = 0; i < 13; i++) {
                 const along = Math.round(start + length * (.13 + .74 * i / 12));
-                let best = 23, location = null;
+                let best = still ? 17 : 23, location = null;
                 for (let across = Math.max(3, Math.round(position - radius)); across <= Math.min((horizontal ? height : width) - 4, position + radius); across++) {
                     const sample = (offset) => horizontal ? pixel(along, across + offset) : pixel(across + offset, along);
                     const contrast = Math.abs((sample(2) + sample(3) - sample(-2) - sample(-3)) / 2);
@@ -80,17 +81,17 @@ window.RrhhCedulaScanner = (() => {
         if (corners.some(p => p.x < 2 || p.y < 2 || p.x >= width - 2 || p.y >= height - 2) || w / h < 1.25 || w / h > 2.05 || w < g.w * .7 || h < g.h * .7) {
             return {message: 'Acerca la cédula y mantén sus bordes dentro del marco.'};
         }
-        if (sharp / count < 90) return {corners, message: 'Mantén la cámara quieta para enfocar.'};
+        if (sharp / count < 90 && !still) return {corners, message: 'Mantén la cámara quieta para enfocar.'};
         const lines = [top, bottom, left, right];
         const score = lines.reduce((total, line) => total + line.support - line.error * 2, 0)
             - 45 * Math.abs(w / h - ratio) + 10 * w * h / (width * height);
-        return {corners, ready: true, score, message: 'Encuadre correcto. Mantén la cámara quieta.'};
+        return {corners, ready: true, score, warning: lighting || (sharp / count < 90 ? 'Comprueba que el texto esté enfocado.' : ''), message: 'Encuadre correcto. Mantén la cámara quieta.'};
     }
 
     function inspectPhoto(image) {
         const {width, height} = image;
         const gray = grayscale(image);
-        const centered = inspect(image, guide(width, height), gray);
+        const centered = inspect(image, guide(width, height), gray, true);
         let best = centered;
         const maxWidth = Math.min(width * .94, height * .94 * ratio);
 
@@ -105,12 +106,30 @@ window.RrhhCedulaScanner = (() => {
                 for (let row = 0; row <= rows; row++) {
                     const horizontal = column / columns, vertical = row / rows;
                     const candidate = {x: (width - w) * horizontal, y: (height - h) * vertical, w, h};
-                    const result = inspect(image, candidate, gray);
+                    const result = inspect(image, candidate, gray, true);
                     if (result.ready && (!best.ready || result.score > best.score)) best = result;
                 }
             }
         }
-        return best;
+        return best.ready && best.score >= 30 ? best : {ready: false};
+    }
+
+    function inspectOrientations(image) {
+        const direct = inspectPhoto(image);
+        const {width, height, data} = image;
+        const rotatedData = new Uint8ClampedArray(data.length);
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+                const from = (y * width + x) * 4;
+                const to = (x * height + height - 1 - y) * 4;
+                rotatedData.set(data.subarray(from, from + 4), to);
+            }
+        }
+        const rotated = inspectPhoto({width: height, height: width, data: rotatedData});
+        if (rotated.ready && (!direct.ready || rotated.score > direct.score + 2)) {
+            return {...rotated, corners: rotated.corners.map(p => ({x: p.y, y: height - 1 - p.x}))};
+        }
+        return direct;
     }
 
     function rectify(source, corners) {
@@ -284,7 +303,7 @@ window.RrhhCedulaScanner = (() => {
             sample.height = Math.max(1, Math.round(source.height * sampleScale));
             const context = sample.getContext('2d', {willReadFrequently: true});
             context.drawImage(source, 0, 0, sample.width, sample.height);
-            const result = inspectPhoto(context.getImageData(0, 0, sample.width, sample.height));
+            const result = inspectOrientations(context.getImageData(0, 0, sample.width, sample.height));
             let output = source;
             if (result.ready) {
                 const center = result.corners.reduce((sum, p) => ({x: sum.x + p.x / 4, y: sum.y + p.y / 4}), {x: 0, y: 0});
@@ -299,7 +318,7 @@ window.RrhhCedulaScanner = (() => {
             return {
                 file: new File([blob], 'cedula.jpg', {type: 'image/jpeg'}),
                 corrected: Boolean(result.ready),
-                message: result.ready ? 'Carnet recortado automáticamente. Revisa que las cuatro esquinas y el texto estén completos antes de guardar.' : 'No se pudo detectar el encuadre completo. Ajusta la foto o repite la captura sobre un fondo contrastante.',
+                message: result.ready ? 'Revisa que las cuatro esquinas y el texto estén completos antes de guardar. ' + (result.warning || '') : 'No se detectaron los cuatro bordes. Ajusta la foto o repite la captura sobre un fondo contrastante.',
             };
         } finally {
             URL.revokeObjectURL(url);

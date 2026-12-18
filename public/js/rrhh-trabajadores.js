@@ -840,7 +840,7 @@ const init = () => {
                     const zone = region.querySelector('.przIdPasteZone');
                     const frame = region.querySelector('.przIdFrame');
                     const latest = latestFaces[index];
-                    const openCrop = (file, source, retake = null, scanMessage = '') => {
+                    const openCrop = (file, source, retake = null, scanMessage = '', originalFile = null) => {
                         if (!file || working || signal.aborted) return;
                         const saveLabel = 'Guardar vista de esta cara';
                         przIdentityOpenCrop(side, file, source, async (face, image) => {
@@ -848,7 +848,7 @@ const init = () => {
                             if (nextFace !== -1 && !signal.aborted) {
                                 requestAnimationFrame(() => host.querySelector('[data-id-capture-step]')?.focus({preventScroll: true}));
                             }
-                        }, retake, saveLabel, scanMessage);
+                        }, retake, saveLabel, scanMessage, originalFile);
                     };
                     fileInput.disabled = choose.disabled = paste.disabled = false;
                     choose.onclick = () => fileInput.click();
@@ -893,7 +893,7 @@ const init = () => {
                             takePhoto.textContent = 'Analizando foto…';
                             try {
                                 const result = await window.RrhhCedulaScanner.analyzePhoto(file);
-                                openCrop(result.file, result.corrected ? 'escaner' : 'camara', startCamera, result.message);
+                                openCrop(result.file, result.corrected ? 'escaner' : 'camara', startCamera, result.message, result.corrected ? file : null);
                             } catch {
                                 openCrop(file, 'camara', startCamera, 'Revisa el encuadre y la nitidez antes de guardar.');
                             } finally {

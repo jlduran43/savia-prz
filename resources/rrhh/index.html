@@ -357,6 +357,11 @@ window.ExcelJS={Workbook:MiniWorkbook}; window.PRZZipReader=Zip;
 .przCropDialog .przIdCropFeedback:empty{display:none}
 .przCropDialog .primaryDocAction:disabled{opacity:.65;cursor:wait}
 .przCropDialog .przIdSaveInline{display:none}
+.przIdScanResult{padding:10px 12px;border:1px solid #a5cdb7;border-radius:9px;background:#edf8f0;color:#165c34;font-size:14px}
+.przIdScanResult.przIdScanManual{border-color:#e0c692;background:#fff8e8;color:#77501d}
+.przIdScanResult strong{display:block;margin-bottom:4px}
+.przIdOriginalPhoto summary{cursor:pointer;font-weight:700;color:#19568e}
+.przIdOriginalPhoto img{display:block;width:100%;max-height:220px;object-fit:contain;margin-top:8px;border-radius:8px;background:#eef3f9}
 .przScannerDialog{width:min(720px,calc(100% - 16px));max-height:calc(100% - 16px);padding:16px;border:0;border-radius:14px;background:#fff;color:#19334c;overflow:auto}
 .przScannerDialog::backdrop{background:#0a1c33d9}
 .przScannerDialog header,.przScannerDialog footer{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
@@ -1710,7 +1715,7 @@ async function przIdentitySaveSide(side,blob,originalName,sourceKind,pdfSourceId
  const section=$('przDocCategories')?.querySelector('[data-doc-section="identidad"]');if(section)section.open=true;
  przIdentityToast(`${przIdentitySideName(side)} guardado para esta persona. Las vistas previas anteriores permanecen en el historial documental.`);
 }
-function przIdentityOpenCrop(side,file,sourceKind,saveSide=przIdentitySaveSide,retake=null,saveLabel='Guardar vista de esta cara',scanMessage=''){
+function przIdentityOpenCrop(side,file,sourceKind,saveSide=przIdentitySaveSide,retake=null,saveLabel='Guardar vista de esta cara',scanMessage='',originalFile=null){
  const fromCamera=sourceKind==='camara';
  if(!file||!/^image\/(?:jpeg|png|webp|heic|heif)$/i.test(file.type||'')){alert('Selecciona una imagen que el navegador pueda abrir.');return;}
  if(file.size>PRZ_ID_MAX){alert('La imagen supera el límite de 18 MB.');return;}
@@ -1726,8 +1731,10 @@ function przIdentityOpenCrop(side,file,sourceKind,saveSide=przIdentitySaveSide,r
   const saveButton='<button type="button" id="przIdSaveCrop" class="primaryDocAction"'+(saveLabel?'':' disabled')+'>'+safe(saveLabel||'Guardar vista de esta cara')+'</button>';
   const closeLabel=saveLabel?'Cancelar':'Cerrar vista previa';
   if(!saveLabel)body.querySelector('#przIdCropFeedback').textContent='La vista previa está disponible. Activa el tipo Cédula de identidad en el catálogo de RRHH para guardar la foto.';
-  przDocModalShow(`Encuadrar ${przIdentitySideName(side)}`,'Imagen para el expediente interno',body,'<button type="button" data-doc-cancel>'+closeLabel+'</button>'+retakeButton+saveButton,true);
-  if(scanMessage){const scanStatus=document.createElement('p');scanStatus.className='przIdNotice';scanStatus.setAttribute('role','status');scanStatus.textContent=scanMessage;body.prepend(scanStatus);}
+  const automatic=sourceKind==='escaner';
+  przDocModalShow(`${automatic?'Recorte automático':'Encuadrar'} · ${przIdentitySideName(side)}`,'Imagen para el expediente interno',body,'<button type="button" data-doc-cancel>'+closeLabel+'</button>'+retakeButton+saveButton,true);
+  if(scanMessage||automatic){const scanStatus=document.createElement('div');scanStatus.className='przIdScanResult'+(automatic?'':' przIdScanManual');scanStatus.setAttribute('role','status');const title=document.createElement('strong');title.textContent=automatic?'Recorte automático aplicado':'Ajuste manual del recorte';scanStatus.append(title,document.createTextNode(scanMessage||'Revisa la foto antes de guardarla.'));body.prepend(scanStatus);}
+  if(originalFile&&automatic){const comparison=document.createElement('details');comparison.className='przIdOriginalPhoto';const summary=document.createElement('summary');summary.textContent='Ver foto original para comparar';comparison.append(summary);comparison.addEventListener('toggle',()=>{if(!comparison.open||comparison.querySelector('img'))return;const original=document.createElement('img');original.alt='Fotografía original antes del recorte';const url=URL.createObjectURL(originalFile);const release=()=>URL.revokeObjectURL(url);original.onload=release;original.onerror=release;original.src=url;comparison.append(original);});body.querySelector('canvas').after(comparison);}
   const feedback=body.querySelector('#przIdCropFeedback');
   feedback.classList.add('przIdCropFeedback');
   $('przDocumentsModalFooter').prepend(feedback);
@@ -8679,5 +8686,5 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
 </script>
 
-<script src="/js/rrhh-cedula-scanner.js?v=4"></script>
-<script src="/js/rrhh-trabajadores.js?v=31"></script>
+<script src="/js/rrhh-cedula-scanner.js?v=5"></script>
+<script src="/js/rrhh-trabajadores.js?v=32"></script>
