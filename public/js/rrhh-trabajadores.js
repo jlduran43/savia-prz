@@ -658,7 +658,6 @@ const init = () => {
             library.append(host);
             let type = group.types[0];
             let working = false;
-            let savingFaces = false;
             const pendingFaces = new Map();
 
             function clearPendingFace(side) {
@@ -729,16 +728,10 @@ const init = () => {
                 };
                 if (!type) setMessage('Puedes tomar y revisar una foto. Para guardarla, el catálogo de RRHH debe tener activo el tipo Cédula de identidad.');
 
-                async function upload(file, side, reportInCrop = false, faces = null) {
-                    if (!file || working || signal.aborted) {
-                        if (reportInCrop) throw Error('No se pudo iniciar el guardado. Vuelve a abrir la ficha o espera que termine la carga pendiente.');
-                        return;
-                    }
-                    const supported = side === 'pdf' ? /\.pdf$/i : /\.(jpe?g|png)$/i;
-                    if (!supported.test(file.name)) {
-                        const message = side === 'pdf' ? 'Selecciona un archivo PDF.' : 'Selecciona una imagen JPG o PNG.';
-                        setMessage(message);
-                        if (reportInCrop) throw Error(message);
+                async function uploadPdf(file, faces = null) {
+                    if (!file || working || signal.aborted) return;
+                    if (!/\.pdf$/i.test(file.name)) {
+                        setMessage('Selecciona un archivo PDF.');
                         return;
                     }
                     working = true;
@@ -756,20 +749,18 @@ const init = () => {
                             tipoId: type.id,
                             archivos: [file],
                             observaciones: 'SAVIA_CEDULA:' + JSON.stringify({
-                                lado: side, fecha: dateField.value, modalidad: details.querySelector('.przDocModality').value,
+                                lado: 'pdf', fecha: dateField.value, modalidad: details.querySelector('.przDocModality').value,
                                 ...(faces ? {caras: faces} : {}),
                             }),
                         });
                         if (signal.aborted) return;
                         // La confirmación de carga ya contiene la imagen persistida.
-                        if (pendingFaces.get(side)?.file === file) clearPendingFace(side);
                         refreshVersion++;
                         const savedIds = new Set(saved.map(record => record.id));
                         updateDocumentGroups([...saved, ...listedDocuments.filter(record => !savedIds.has(record.id))]);
-                        setMessage(side === 'pdf' ? 'PDF guardado.' : `${przIdentitySideName(side)} guardado en la ficha.`);
+                        setMessage('PDF guardado.');
                     } catch (error) {
                         setMessage(error.message);
-                        if (reportInCrop) throw error;
                     } finally {
                         working = false;
                     }
@@ -784,42 +775,17 @@ const init = () => {
                 if (guided) {
                     const step = sides.querySelector('.przIdFormatLabel');
                     step.textContent = nextFace === -1
-                        ? pendingFaces.size ? 'Anverso y reverso listos para guardar' : 'Anverso y reverso guardados'
+                        ? pendingFaces.size ? 'Anverso y reverso preparados' : 'Anverso y reverso guardados'
                         : `Paso ${nextFace + 1} de 2 · ${przIdentitySideName(nextFace === 0 ? 'anverso' : 'reverso')}`;
                     step.dataset.idCaptureStep = '';
                     step.tabIndex = -1;
                     const help = sides.querySelector('.przIdHelp');
                     help.textContent = nextFace === -1
-                        ? pendingFaces.size ? 'Revisa ambas caras y guarda la cédula para incorporarla al expediente.' : 'Revisa ambas caras. Puedes reemplazar una imagen o generar el PDF.'
-                        : 'Escanea o carga una imagen. La vista se prepara temporalmente hasta guardar la cédula.';
+                        ? pendingFaces.size ? 'Revisa ambas caras. Las vistas permanecen temporalmente en esta pantalla.' : 'Revisa ambas caras. Puedes reemplazar una imagen o generar el PDF.'
+                        : 'Escanea o carga una imagen y presiona Guardar para verla temporalmente en el recuadro.';
                     sides.querySelector('.przIdSides').classList.toggle('przIdGuidedSides', nextFace !== -1);
                 }
-                if (pendingFaces.size && latestFaces.every(Boolean)) {
-                    const saveAction = button('Guardar cédula', async () => {
-                        if (working || savingFaces || signal.aborted) return;
-                        savingFaces = saveAction.disabled = true;
-                        let message = 'Cédula guardada en el expediente.';
-                        try {
-                            for (const side of ['anverso', 'reverso']) {
-                                const pending = pendingFaces.get(side);
-                                if (pending && !signal.aborted) await upload(pending.file, side, true);
-                            }
-                        } catch (error) {
-                            message = 'No se pudo completar el guardado de la cédula: ' + error.message;
-                        } finally {
-                            savingFaces = false;
-                            if (!signal.aborted) {
-                                refresh();
-                                setMessage(message);
-                            }
-                        }
-                    });
-                    saveAction.className = 'przSectionUpload';
-                    saveAction.disabled = savingFaces;
-                    const saveActions = resultElement('div', 'przIdSideButtons');
-                    saveActions.append(saveAction);
-                    sides.append(saveActions);
-                } else if (!pendingFaces.size && type && latestFaces.every(Boolean)) {
+                if (!pendingFaces.size && type && latestFaces.every(Boolean)) {
                     const ids = latestFaces.map(item => item.id);
                     const generated = records.find(item => Array.isArray(item.caras)
                         && item.caras.length === ids.length && item.caras.every((id, index) => id === ids[index]));
@@ -841,7 +807,7 @@ const init = () => {
                         }
                         if (pdf && !signal.aborted) {
                             pdfOptions.open = true;
-                            await upload(pdf, 'pdf', false, ids);
+                            await uploadPdf(pdf, ids);
                         }
                     });
                     pdfAction.className = 'przSectionUpload';
@@ -866,7 +832,7 @@ const init = () => {
                         '<button type="button" data-doc-cancel>Cancelar</button><button type="button" id="rrhhConfirmIdentityPdf" class="primaryDocAction">Confirmar y guardar</button>');
                     document.getElementById('rrhhConfirmIdentityPdf').onclick = () => {
                         przDocModalClose();
-                        upload(file, 'pdf');
+                        uploadPdf(file);
                     };
                 };
 
@@ -880,18 +846,25 @@ const init = () => {
                     const frame = region.querySelector('.przIdFrame');
                     const latest = latestFaces[index];
                     const openCrop = (file, source, retake = null, scanMessage = '', originalFile = null) => {
-                        if (!file || working || savingFaces || signal.aborted) return;
-                        const saveLabel = 'Guardar vista de esta cara';
+                        if (!file || working || signal.aborted) return;
+                        const saveLabel = 'Guardar';
                         przIdentityOpenCrop(side, file, source, async (face, image) => {
-                            if (working || savingFaces || signal.aborted) throw Error('No se pudo preparar la vista. Vuelve a abrir la ficha o espera que termine el guardado.');
+                            if (working || signal.aborted) throw Error('No se pudo preparar la vista. Vuelve a abrir la ficha o espera que termine el guardado.');
                             clearPendingFace(face);
                             const preparedFile = new File([image], face + '.jpg', {type: 'image/jpeg'});
                             pendingFaces.set(face, {file: preparedFile, url: URL.createObjectURL(preparedFile)});
                             refresh();
-                            setMessage(`${przIdentitySideName(face)} listo. Se guardará al confirmar la cédula.`);
-                            if (nextFace !== -1 && !signal.aborted) {
-                                requestAnimationFrame(() => host.querySelector('[data-id-capture-step]')?.focus({preventScroll: true}));
-                            }
+                            host.querySelector('details').open = true;
+                            setMessage(`${przIdentitySideName(face)} visible en el recuadro. Vista temporal.`);
+                            requestAnimationFrame(() => {
+                                if (signal.aborted) return;
+                                const preparedRegion = host.querySelector(`[data-prz-id-side="${face}"]`);
+                                const scrollTarget = face === 'anverso'
+                                    ? host.querySelector('[data-id-capture-step]') || preparedRegion
+                                    : preparedRegion;
+                                scrollTarget?.scrollIntoView({block: 'start', inline: 'nearest'});
+                                preparedRegion?.querySelector('.przIdFrame')?.focus({preventScroll: true});
+                            });
                         }, retake, saveLabel, scanMessage, originalFile);
                     };
                     fileInput.disabled = choose.disabled = paste.disabled = false;
@@ -903,7 +876,7 @@ const init = () => {
                     let startScanner;
                     if (hasTouch) {
                         startScanner = () => {
-                            if (working || savingFaces || signal.aborted) return;
+                            if (working || signal.aborted) return;
                             if (!window.RrhhCedulaScanner) {
                                 alert('No se pudo cargar el escáner de cédula. Actualiza la página y vuelve a intentar.');
                                 return;
@@ -919,9 +892,9 @@ const init = () => {
                     }
                     const pending = pendingFaces.get(side);
                     if (pending) {
-                        region.querySelector('.przIdCount').textContent = 'Vista preparada';
+                        region.querySelector('.przIdCount').textContent = 'Vista temporal';
                         choose.textContent = 'Actualizar vista';
-                        region.querySelector('.przIdSideNote').textContent = 'Vista temporal. Pendiente de guardar en el expediente.';
+                        region.querySelector('.przIdSideNote').textContent = 'Fotografía visible en esta pantalla. Sin guardar en la base de datos.';
                         region.querySelectorAll('[data-doc-view], [data-doc-del]').forEach(action => action.remove());
                         const thumbnail = document.createElement('img');
                         thumbnail.alt = przIdentitySideName(side);
@@ -930,7 +903,7 @@ const init = () => {
                         frame.setAttribute('aria-label', 'Ampliar vista preparada del ' + side);
                         frame.onclick = () => openCrop(pending.file, 'archivo', startScanner);
                         const remove = button('Quitar vista temporal', () => {
-                            if (working || savingFaces || signal.aborted) return;
+                            if (working || signal.aborted) return;
                             clearPendingFace(side);
                             refresh();
                         });
