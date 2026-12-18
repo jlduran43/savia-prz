@@ -658,6 +658,19 @@ const init = () => {
             library.append(host);
             let type = group.types[0];
             let working = false;
+            let savingFaces = false;
+            const pendingFaces = new Map();
+
+            function clearPendingFace(side) {
+                const pending = pendingFaces.get(side);
+                if (!pending) return;
+                URL.revokeObjectURL(pending.url);
+                pendingFaces.delete(side);
+            }
+
+            signal.addEventListener('abort', () => {
+                for (const side of pendingFaces.keys()) clearPendingFace(side);
+            }, {once: true});
 
             function refresh() {
                 const previous = host.querySelector('details');
@@ -749,6 +762,7 @@ const init = () => {
                         });
                         if (signal.aborted) return;
                         // La confirmación de carga ya contiene la imagen persistida.
+                        if (pendingFaces.get(side)?.file === file) clearPendingFace(side);
                         refreshVersion++;
                         const savedIds = new Set(saved.map(record => record.id));
                         updateDocumentGroups([...saved, ...listedDocuments.filter(record => !savedIds.has(record.id))]);
@@ -762,7 +776,7 @@ const init = () => {
                 }
 
                 const latestFaces = ['anverso', 'reverso'].map(side =>
-                    records.filter(item => item.lado === side && przIdentityPic(item)).at(-1)
+                    pendingFaces.get(side) || records.filter(item => item.lado === side && przIdentityPic(item)).at(-1)
                 );
                 const hasTouch = window.matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0;
                 const guided = hasTouch && window.matchMedia('(max-width: 1024px)').matches;
@@ -770,17 +784,42 @@ const init = () => {
                 if (guided) {
                     const step = sides.querySelector('.przIdFormatLabel');
                     step.textContent = nextFace === -1
-                        ? 'Anverso y reverso guardados'
+                        ? pendingFaces.size ? 'Anverso y reverso listos para guardar' : 'Anverso y reverso guardados'
                         : `Paso ${nextFace + 1} de 2 · ${przIdentitySideName(nextFace === 0 ? 'anverso' : 'reverso')}`;
                     step.dataset.idCaptureStep = '';
                     step.tabIndex = -1;
                     const help = sides.querySelector('.przIdHelp');
                     help.textContent = nextFace === -1
-                        ? 'Revisa ambas caras. Puedes reemplazar una imagen o generar el PDF.'
-                        : 'Toma una foto o carga una imagen y revisa el encuadre antes de guardar.';
+                        ? pendingFaces.size ? 'Revisa ambas caras y guarda la cédula para incorporarla al expediente.' : 'Revisa ambas caras. Puedes reemplazar una imagen o generar el PDF.'
+                        : 'Escanea o carga una imagen. La vista se prepara temporalmente hasta guardar la cédula.';
                     sides.querySelector('.przIdSides').classList.toggle('przIdGuidedSides', nextFace !== -1);
                 }
-                if (type && latestFaces.every(Boolean)) {
+                if (pendingFaces.size && latestFaces.every(Boolean)) {
+                    const saveAction = button('Guardar cédula', async () => {
+                        if (working || savingFaces || signal.aborted) return;
+                        savingFaces = saveAction.disabled = true;
+                        let message = 'Cédula guardada en el expediente.';
+                        try {
+                            for (const side of ['anverso', 'reverso']) {
+                                const pending = pendingFaces.get(side);
+                                if (pending && !signal.aborted) await upload(pending.file, side, true);
+                            }
+                        } catch (error) {
+                            message = 'No se pudo completar el guardado de la cédula: ' + error.message;
+                        } finally {
+                            savingFaces = false;
+                            if (!signal.aborted) {
+                                refresh();
+                                setMessage(message);
+                            }
+                        }
+                    });
+                    saveAction.className = 'przSectionUpload';
+                    saveAction.disabled = savingFaces;
+                    const saveActions = resultElement('div', 'przIdSideButtons');
+                    saveActions.append(saveAction);
+                    sides.append(saveActions);
+                } else if (!pendingFaces.size && type && latestFaces.every(Boolean)) {
                     const ids = latestFaces.map(item => item.id);
                     const generated = records.find(item => Array.isArray(item.caras)
                         && item.caras.length === ids.length && item.caras.every((id, index) => id === ids[index]));
@@ -841,10 +880,15 @@ const init = () => {
                     const frame = region.querySelector('.przIdFrame');
                     const latest = latestFaces[index];
                     const openCrop = (file, source, retake = null, scanMessage = '', originalFile = null) => {
-                        if (!file || working || signal.aborted) return;
+                        if (!file || working || savingFaces || signal.aborted) return;
                         const saveLabel = 'Guardar vista de esta cara';
                         przIdentityOpenCrop(side, file, source, async (face, image) => {
-                            await upload(new File([image], face + '.jpg', {type: 'image/jpeg'}), face, true);
+                            if (working || savingFaces || signal.aborted) throw Error('No se pudo preparar la vista. Vuelve a abrir la ficha o espera que termine el guardado.');
+                            clearPendingFace(face);
+                            const preparedFile = new File([image], face + '.jpg', {type: 'image/jpeg'});
+                            pendingFaces.set(face, {file: preparedFile, url: URL.createObjectURL(preparedFile)});
+                            refresh();
+                            setMessage(`${przIdentitySideName(face)} listo. Se guardará al confirmar la cédula.`);
                             if (nextFace !== -1 && !signal.aborted) {
                                 requestAnimationFrame(() => host.querySelector('[data-id-capture-step]')?.focus({preventScroll: true}));
                             }
@@ -856,55 +900,43 @@ const init = () => {
                         openCrop(fileInput.files[0], 'archivo');
                         fileInput.value = '';
                     };
-                    let cameraInput;
-                    let startCamera;
+                    let startScanner;
                     if (hasTouch) {
-                        cameraInput = document.createElement('input');
-                        cameraInput.type = 'file';
-                        cameraInput.accept = 'image/*';
-                        cameraInput.setAttribute('capture', 'environment');
-                        cameraInput.className = 'przVisuallyHidden';
-                        cameraInput.tabIndex = -1;
-                        cameraInput.setAttribute('aria-hidden', 'true');
-                        startCamera = () => {
-                            if (working || signal.aborted) return;
-                            cameraInput.click();
-                        };
-                        const startScanner = () => {
-                            if (working || signal.aborted) return;
+                        startScanner = () => {
+                            if (working || savingFaces || signal.aborted) return;
                             if (!window.RrhhCedulaScanner) {
                                 alert('No se pudo cargar el escáner de cédula. Actualiza la página y vuelve a intentar.');
                                 return;
                             }
-                            window.RrhhCedulaScanner.open(side, (file, corrected) => {
-                                openCrop(file, corrected ? 'escaner' : 'camara', startScanner);
-                            }, startCamera, signal);
+                            window.RrhhCedulaScanner.open(side, (file, original) => {
+                                openCrop(file, 'escaner', startScanner, 'Revisa que las cuatro esquinas y el texto estén completos antes de guardar.', original);
+                            }, signal);
                         };
-                        const takePhoto = button('Tomar foto', startCamera);
-                        takePhoto.className = 'przIdButton przIdCameraButton';
-                        takePhoto.setAttribute('aria-label', 'Tomar foto del ' + side);
                         const scanPhoto = button('Escaneo automático', startScanner);
-                        scanPhoto.className = 'przIdButton';
-                        cameraInput.onchange = async () => {
-                            const file = cameraInput.files[0];
-                            cameraInput.value = '';
-                            if (!file || signal.aborted) return;
-                            takePhoto.disabled = true;
-                            takePhoto.textContent = 'Analizando foto…';
-                            try {
-                                const result = await window.RrhhCedulaScanner.analyzePhoto(file);
-                                openCrop(result.file, result.corrected ? 'escaner' : 'camara', startCamera, result.message, result.corrected ? file : null);
-                            } catch {
-                                openCrop(file, 'camara', startCamera, 'Revisa el encuadre y la nitidez antes de guardar.');
-                            } finally {
-                                takePhoto.disabled = false;
-                                takePhoto.textContent = 'Tomar foto';
-                            }
-                        };
-                        choose.before(takePhoto, scanPhoto);
-                        region.append(cameraInput);
+                        scanPhoto.className = 'przIdButton przIdCameraButton';
+                        scanPhoto.setAttribute('aria-label', 'Escaneo automático del ' + side);
+                        choose.before(scanPhoto);
                     }
-                    if (latest) {
+                    const pending = pendingFaces.get(side);
+                    if (pending) {
+                        region.querySelector('.przIdCount').textContent = 'Vista preparada';
+                        choose.textContent = 'Actualizar vista';
+                        region.querySelector('.przIdSideNote').textContent = 'Vista temporal. Pendiente de guardar en el expediente.';
+                        region.querySelectorAll('[data-doc-view], [data-doc-del]').forEach(action => action.remove());
+                        const thumbnail = document.createElement('img');
+                        thumbnail.alt = przIdentitySideName(side);
+                        thumbnail.src = pending.url;
+                        frame.replaceChildren(thumbnail);
+                        frame.setAttribute('aria-label', 'Ampliar vista preparada del ' + side);
+                        frame.onclick = () => openCrop(pending.file, 'archivo', startScanner);
+                        const remove = button('Quitar vista temporal', () => {
+                            if (working || savingFaces || signal.aborted) return;
+                            clearPendingFace(side);
+                            refresh();
+                        });
+                        remove.className = 'przIdButton';
+                        region.querySelector('.przIdSideButtons').append(remove);
+                    } else if (latest) {
                         region.querySelector('.przIdCount').textContent = 'Guardado';
                         const thumbnail = document.createElement('img');
                         thumbnail.alt = przIdentitySideName(side);
@@ -916,7 +948,7 @@ const init = () => {
                         frame.onclick = () => documents.visualizar(id, latest.id);
                     } else {
                         frame.disabled = false;
-                        frame.onclick = startCamera ?? (() => fileInput.click());
+                        frame.onclick = startScanner ?? (() => fileInput.click());
                     }
                     paste.onclick = () => {
                         zone.focus();

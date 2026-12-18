@@ -356,7 +356,6 @@ window.ExcelJS={Workbook:MiniWorkbook}; window.PRZZipReader=Zip;
 .przCropDialog .przIdCropFeedback{flex:1 0 100%;margin:0;font-size:12px;color:#265b87}
 .przCropDialog .przIdCropFeedback:empty{display:none}
 .przCropDialog .primaryDocAction:disabled{opacity:.65;cursor:wait}
-.przCropDialog .przIdSaveInline{display:none}
 .przIdScanResult{padding:10px 12px;border:1px solid #a5cdb7;border-radius:9px;background:#edf8f0;color:#165c34;font-size:14px}
 .przIdScanResult.przIdScanManual{border-color:#e0c692;background:#fff8e8;color:#77501d}
 .przIdScanResult strong{display:block;margin-bottom:4px}
@@ -1428,10 +1427,9 @@ function przERPAfterRender(rows){
     .przDocumentsModal.przCropModal { padding: 0; align-items: flex-start; height: 100vh; height: 100dvh; }
     .przDocumentsDialog.przCropDialog { width: 100%; height: 100%; max-height: 100%; border-radius: 0; }
     .przCropDialog .przDocumentsContent { padding: 10px; }
-    .przCropDialog .przIdSaveInline { display: block; width: 100%; min-height: 44px; background: #1663a1; color: white; border: 0; border-radius: 9px; font-weight: 750; }
     .przCropDialog .przDocumentsFooter { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; }
     .przCropDialog .przDocumentsFooter { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
-    .przCropDialog .przDocumentsFooter .primaryDocAction { grid-column: 1 / -1; grid-row: 1; }
+    .przCropDialog .przDocumentsFooter .primaryDocAction { grid-column: 1 / -1; }
     .przCropDialog .przDocumentsFooter .przIdCropFeedback { grid-column: 1 / -1; }
     .przCropDialog .przDocumentsFooter button { padding: 8px; }
     .przCropDialog .przIdCropTools label { flex-basis: 100%; min-width: 0; }
@@ -1738,9 +1736,6 @@ function przIdentityOpenCrop(side,file,sourceKind,saveSide=przIdentitySaveSide,r
   const feedback=body.querySelector('#przIdCropFeedback');
   feedback.classList.add('przIdCropFeedback');
   $('przDocumentsModalFooter').prepend(feedback);
-  const inlineSave=document.createElement('button');inlineSave.type='button';inlineSave.className='przIdSaveInline primaryDocAction';inlineSave.textContent=saveLabel||'Guardar vista de esta cara';inlineSave.disabled=!saveLabel;
-  body.prepend(inlineSave);
-  inlineSave.onclick=()=>$('przIdSaveCrop')?.click();
   if(retake) $('przIdRetake').onclick=()=>{przDocModalClose();retake();};
   const canvas=body.querySelector('canvas'),cx=canvas.getContext('2d',{alpha:false}),zoom=body.querySelector('#przIdZoom');
   const pan=document.createElement('button');pan.type='button';pan.className='przIdButton przIdTouchPan';pan.textContent='Mover imagen';pan.setAttribute('aria-pressed','false');
@@ -1769,8 +1764,8 @@ function przIdentityOpenCrop(side,file,sourceKind,saveSide=przIdentitySaveSide,r
    if(!saveLabel)return;
    const btn=$('przIdSaveCrop');
    if(btn.disabled)return;
-   btn.disabled=inlineSave.disabled=true;feedback.textContent='Guardando la foto…';
-   inlineSave.textContent='Guardando la foto…';
+   btn.disabled=true;feedback.textContent='Guardando la foto…';
+   btn.textContent='Guardando la foto…';
    try{
     // Remover solamente el borde de ayuda del editor del JPEG guardado.
     const target=document.createElement('canvas');target.width=1280;target.height=Math.round(1280/PRZ_ID_RATIO);
@@ -1778,7 +1773,7 @@ function przIdentityOpenCrop(side,file,sourceKind,saveSide=przIdentitySaveSide,r
     tc.fillStyle='#fff';tc.fillRect(0,0,target.width,target.height);tc.save();tc.translate(target.width/2+dx*target.width/canvas.width,target.height/2+dy*target.height/canvas.height);tc.rotate(angle*Math.PI/180);tc.scale(scale,scale);tc.drawImage(image,-image.width/2,-image.height/2);tc.restore();
     const out=await new Promise(resolve=>target.toBlob(resolve,'image/jpeg',.94));if(!out)throw Error('No se pudo generar la vista JPEG.');
     await saveSide(side,out,file.name,sourceKind,body.querySelector('#przIdPdfFuente')?.value||null);przDocModalClose();
-   }catch(err){feedback.textContent='No se pudo guardar: '+err.message;inlineSave.textContent=saveLabel;btn.disabled=inlineSave.disabled=false;}
+   }catch(err){feedback.textContent='No se pudo guardar: '+err.message;btn.textContent=saveLabel;btn.disabled=false;}
   });
  };
  image.src=imageUrl;
@@ -8686,5 +8681,5 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
 </script>
 
-<script src="/js/rrhh-cedula-scanner.js?v=5"></script>
-<script src="/js/rrhh-trabajadores.js?v=32"></script>
+<script src="/js/rrhh-cedula-scanner.js?v=6"></script>
+<script src="/js/rrhh-trabajadores.js?v=34"></script>
