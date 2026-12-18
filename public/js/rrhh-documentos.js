@@ -218,16 +218,20 @@ window.RrhhDocumentos = (() => {
         );
     }
 
-    async function generarPdfCedula(trabajadorId, anversoId, reversoId) {
+    async function generarPdfCedula(trabajadorId, anverso, reverso) {
         const trabajador = validarId(trabajadorId);
-        const decoded = await Promise.all([anversoId, reversoId].map(async documentoId => {
-            const response = await fetch(`${API}/${trabajador}/${validarId(documentoId)}/preview`, {
-                credentials: 'same-origin',
-                cache: 'no-store',
-            });
-            if (!response.ok) throw new Error('No se pudo abrir una de las caras guardadas de la cédula.');
+        const decoded = await Promise.all([anverso, reverso].map(async face => {
+            let imageBlob = face;
+            if (!(face instanceof Blob)) {
+                const response = await fetch(`${API}/${trabajador}/${validarId(face)}/preview`, {
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                });
+                if (!response.ok) throw new Error('No se pudo abrir una de las caras guardadas de la cédula.');
+                imageBlob = await response.blob();
+            }
             const image = new Image();
-            const url = URL.createObjectURL(await response.blob());
+            const url = URL.createObjectURL(imageBlob);
             try {
                 image.src = url;
                 await image.decode();

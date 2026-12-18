@@ -9,6 +9,17 @@ window.RrhhCedulaScanner = (() => {
         return {x: (width - w) / 2, y: (height - h) / 2, w, h};
     }
 
+    function orientedGuide(width, height, vertical) {
+        if (!vertical) return guide(width, height);
+        const rotated = guide(height, width);
+        return {x: rotated.y, y: height - rotated.x - rotated.w, w: rotated.h, h: rotated.w};
+    }
+
+    function previewRotation(width, height, landscape, angle) {
+        if (!landscape || width >= height) return 0;
+        return angle === 270 || angle === -90 ? -90 : 90;
+    }
+
     function fitLine(points) {
         if (points.length < 7) return null;
         const mean = points.reduce((sum, p) => ({x: sum.x + p.x, y: sum.y + p.y}), {x: 0, y: 0});
@@ -116,7 +127,7 @@ window.RrhhCedulaScanner = (() => {
         if (!card) return {message: 'Alinea las cuatro esquinas de la cédula sobre un fondo contrastante.'};
         const center = card.corners.reduce((sum, p) => ({x: sum.x + p.x / 4, y: sum.y + p.y / 4}), {x: 0, y: 0});
         const dx = (center.x - width / 2) / width, dy = (center.y - height / 2) / height;
-        const result = {corners: card.corners};
+        const result = {corners: card.corners, vertical: Boolean(card.vertical)};
         if (Math.abs(dx) > .14 || Math.abs(dy) > .14) {
             const horizontal = Math.abs(dx) > Math.abs(dy);
             const direction = horizontal ? (dx > 0 ? 'la derecha' : 'la izquierda') : (dy > 0 ? 'abajo' : 'arriba');
@@ -144,7 +155,7 @@ window.RrhhCedulaScanner = (() => {
         }
         const rotatedImage = {width: height, height: width};
         const rotatedCenter = inspect(rotatedImage, guide(height, width), rotatedGray);
-        const mapBack = card => ({...card, corners: card.corners.map(p => ({x: p.y, y: height - 1 - p.x}))});
+        const mapBack = card => ({...card, vertical: true, corners: card.corners.map(p => ({x: p.y, y: height - 1 - p.x}))});
         if (rotatedCenter?.score >= 46) return guidance(mapBack(rotatedCenter), width, height);
 
         const direct = findCard(image, gray, directCenter);
@@ -194,14 +205,41 @@ window.RrhhCedulaScanner = (() => {
         dialog.innerHTML = `<header><strong>Escanear ${side === 'anverso' ? 'anverso' : 'reverso'}</strong><button type="button" aria-label="Cerrar cámara" data-scan-close>×</button></header><div class="przScannerView"><video playsinline muted autoplay></video><canvas aria-hidden="true"></canvas><div class="przScannerPrompt" data-scan-prompt aria-hidden="true" hidden></div></div><p data-scan-help>Coloca la cédula sobre una superficie plana y sigue las indicaciones del marco. La foto se tomará automáticamente.</p><p role="status" aria-live="polite" data-scan-status>Abriendo cámara trasera…</p><progress data-scan-progress max="5" value="0" aria-label="Estabilidad para captura automática"></progress><footer data-scan-actions hidden><button type="button" data-scan-retry>Reintentar escaneo</button></footer>`;
         document.body.append(dialog);
         const video = dialog.querySelector('video'), overlay = dialog.querySelector('canvas');
+        const view = dialog.querySelector('.przScannerView');
         const status = dialog.querySelector('[data-scan-status]'), progress = dialog.querySelector('[data-scan-progress]');
         const prompt = dialog.querySelector('[data-scan-prompt]');
         const actions = dialog.querySelector('[data-scan-actions]');
         const sample = document.createElement('canvas'), context = sample.getContext('2d', {willReadFrequently: true});
         let stream, timer, closed = false, busy = false, last, stable = 0, lastFrame = -1, settlingUntil = 0;
         const screenOrientation = window.screen?.orientation;
-        const orientationKey = () => `${screenOrientation?.angle ?? window.orientation ?? ''}:${window.matchMedia('(orientation: landscape)').matches}`;
+        const orientationAngle = () => screenOrientation?.angle ?? window.orientation ?? 0;
+        const landscapeView = () => screenOrientation?.type?.startsWith('landscape') || window.matchMedia('(orientation: landscape)').matches;
+        const orientationKey = () => `${orientationAngle()}:${landscapeView()}`;
         let previousOrientation = orientationKey();
+        let rotation = 0, previousLayout = '';
+
+        function syncPreview() {
+            if (!video.videoWidth || !video.videoHeight) return;
+            rotation = previewRotation(video.videoWidth, video.videoHeight, landscapeView(), orientationAngle());
+            const layout = `${rotation}:${video.videoWidth}:${video.videoHeight}:${view.clientWidth}:${view.clientHeight}`;
+            if (layout === previousLayout) return;
+            previousLayout = layout;
+            view.style.aspectRatio = rotation ? `${video.videoHeight} / ${video.videoWidth}` : `${video.videoWidth} / ${video.videoHeight}`;
+            for (const element of [video, overlay]) {
+                element.style.width = rotation ? `${view.clientHeight}px` : '';
+                element.style.height = rotation ? `${view.clientWidth}px` : '';
+                element.style.inset = rotation ? '50% auto auto 50%' : '';
+                element.style.transform = rotation ? `translate(-50%, -50%) rotate(${rotation}deg)` : '';
+            }
+        }
+
+        function orientPrompt(result) {
+            if (!rotation || !['↑', '↓', '←', '→'].includes(result.arrow)) return result;
+            const arrows = ['↑', '→', '↓', '←'];
+            const index = (arrows.indexOf(result.arrow) + (rotation === 90 ? 1 : 3)) % 4;
+            const directions = ['arriba', 'la derecha', 'abajo', 'la izquierda'];
+            return {...result, arrow: arrows[index], message: `Mueve la cámara hacia ${directions[index]}.`};
+        }
         function resetOrientation() {
             last = null;
             stable = 0;
@@ -211,6 +249,7 @@ window.RrhhCedulaScanner = (() => {
         }
         function checkOrientation() {
             const current = orientationKey();
+            syncPreview();
             if (current === previousOrientation) return;
             previousOrientation = current;
             resetOrientation();
@@ -297,6 +336,7 @@ window.RrhhCedulaScanner = (() => {
             video.srcObject = stream;
             await video.play();
             if (closed) return;
+            syncPreview();
             timer = setInterval(() => {
                 if (busy || closed || performance.now() < settlingUntil || video.readyState < 2 || !video.videoWidth || !video.videoHeight || video.currentTime === lastFrame) return;
                 lastFrame = video.currentTime;
@@ -305,14 +345,14 @@ window.RrhhCedulaScanner = (() => {
                 if (sample.width !== sampleWidth || sample.height !== sampleHeight) {
                     sample.width = overlay.width = sampleWidth;
                     sample.height = overlay.height = sampleHeight;
-                    dialog.querySelector('.przScannerView').style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
                     last = null;
                     stable = 0;
                     progress.value = 0;
                 }
+                syncPreview();
                 context.drawImage(video, 0, 0, sample.width, sample.height);
-                const result = inspectFrame(context.getImageData(0, 0, sample.width, sample.height));
-                const draw = overlay.getContext('2d'), g = guide(sample.width, sample.height);
+                const result = orientPrompt(inspectFrame(context.getImageData(0, 0, sample.width, sample.height)));
+                const draw = overlay.getContext('2d'), g = orientedGuide(sample.width, sample.height, Boolean(rotation || result.vertical));
                 draw.clearRect(0, 0, overlay.width, overlay.height);
                 draw.strokeStyle = 'rgba(255,255,255,.8)';
                 draw.lineWidth = 1.5;
@@ -345,7 +385,11 @@ window.RrhhCedulaScanner = (() => {
                 progress.value = stable;
                 if (status.textContent !== result.message) status.textContent = result.message;
                 last = result;
-                if (stable >= 5) take(result.corners);
+                if (stable >= 5) {
+                    const corners = rotation === -90 && result.vertical
+                        ? [...result.corners.slice(2), ...result.corners.slice(0, 2)] : result.corners;
+                    take(corners);
+                }
             }, 200);
         } catch (error) {
             cameraError(error.name === 'NotAllowedError'

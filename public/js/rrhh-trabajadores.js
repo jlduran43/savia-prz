@@ -728,7 +728,7 @@ const init = () => {
                 };
                 if (!type) setMessage('Puedes tomar y revisar una foto. Para guardarla, el catálogo de RRHH debe tener activo el tipo Cédula de identidad.');
 
-                async function uploadPdf(file, faces = null) {
+                async function uploadPdf(file) {
                     if (!file || working || signal.aborted) return;
                     if (!/\.pdf$/i.test(file.name)) {
                         setMessage('Selecciona un archivo PDF.');
@@ -750,7 +750,6 @@ const init = () => {
                             archivos: [file],
                             observaciones: 'SAVIA_CEDULA:' + JSON.stringify({
                                 lado: 'pdf', fecha: dateField.value, modalidad: details.querySelector('.przDocModality').value,
-                                ...(faces ? {caras: faces} : {}),
                             }),
                         });
                         if (signal.aborted) return;
@@ -769,11 +768,49 @@ const init = () => {
                 const latestFaces = ['anverso', 'reverso'].map(side =>
                     pendingFaces.get(side) || records.filter(item => item.lado === side && przIdentityPic(item)).at(-1)
                 );
+                const pdfCard = resultElement('section', 'przIdSource przIdGeneratedPdf');
+                const pdfHeading = resultElement('div', 'przIdFormatLabel');
+                pdfHeading.append(resultElement('span', 'przIdStep', '1'), document.createTextNode('PDF de la cédula'));
+                const faceCount = latestFaces.filter(Boolean).length;
+                const pdfStatus = resultElement('p', 'przIdPdfStatus', faceCount === 2
+                    ? 'Ambas caras están listas. Puedes descargar el PDF con las dos fotografías.'
+                    : `${faceCount} de 2 caras disponibles. Completa las imágenes para descargar el PDF.`);
+                pdfStatus.setAttribute('role', 'status');
+                const downloadPdf = button('Descargar PDF', async () => {
+                    if (working || signal.aborted || !latestFaces.every(Boolean)) return;
+                    working = downloadPdf.disabled = true;
+                    pdfStatus.textContent = 'Generando PDF con ambas caras…';
+                    try {
+                        const pdf = await documents.generarPdfCedula(id, ...latestFaces.map(face => face.file || face.id));
+                        if (signal.aborted) return;
+                        przDownloadBlob(pdf, pdf.name);
+                        pdfStatus.textContent = 'PDF generado y descargado.';
+                    } catch (error) {
+                        pdfStatus.textContent = 'No se pudo generar el PDF: ' + error.message;
+                    } finally {
+                        working = downloadPdf.disabled = false;
+                    }
+                });
+                downloadPdf.className = 'przSectionUpload przIdPdfDownload';
+                downloadPdf.disabled = faceCount !== 2;
+                const downloadIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+                downloadIcon.setAttribute('viewBox', '0 0 24 24');
+                downloadIcon.setAttribute('aria-hidden', 'true');
+                const downloadPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                downloadPath.setAttribute('d', 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4');
+                downloadIcon.append(downloadPath);
+                downloadPdf.prepend(downloadIcon);
+                pdfCard.append(pdfHeading, pdfStatus, downloadPdf);
+                sides.before(pdfCard);
+
+                const captureHeading = resultElement('div', 'przIdFormatLabel');
+                captureHeading.append(resultElement('span', 'przIdStep', '2'), document.createTextNode('Captura de ambas caras'));
+                sides.prepend(captureHeading);
                 const hasTouch = window.matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0;
                 const guided = hasTouch && window.matchMedia('(max-width: 1024px)').matches;
                 const nextFace = guided ? latestFaces.findIndex(face => !face) : -1;
                 if (guided) {
-                    const step = sides.querySelector('.przIdFormatLabel');
+                    const step = captureHeading.nextElementSibling;
                     step.textContent = nextFace === -1
                         ? pendingFaces.size ? 'Anverso y reverso preparados' : 'Anverso y reverso guardados'
                         : `Paso ${nextFace + 1} de 2 · ${przIdentitySideName(nextFace === 0 ? 'anverso' : 'reverso')}`;
@@ -784,36 +821,6 @@ const init = () => {
                         ? pendingFaces.size ? 'Revisa ambas caras. Las vistas permanecen temporalmente en esta pantalla.' : 'Revisa ambas caras. Puedes reemplazar una imagen o generar el PDF.'
                         : 'Escanea o carga una imagen y presiona Guardar para verla temporalmente en el recuadro.';
                     sides.querySelector('.przIdSides').classList.toggle('przIdGuidedSides', nextFace !== -1);
-                }
-                if (!pendingFaces.size && type && latestFaces.every(Boolean)) {
-                    const ids = latestFaces.map(item => item.id);
-                    const generated = records.find(item => Array.isArray(item.caras)
-                        && item.caras.length === ids.length && item.caras.every((id, index) => id === ids[index]));
-                    const pdfAction = button(generated ? 'Ver PDF generado' : 'Generar PDF', async () => {
-                        if (generated) {
-                            documents.visualizar(id, generated.id);
-                            return;
-                        }
-                        if (working || signal.aborted) return;
-                        working = pdfAction.disabled = true;
-                        setMessage('Generando PDF con las dos caras…');
-                        let pdf;
-                        try {
-                            pdf = await documents.generarPdfCedula(id, ...ids);
-                        } catch (error) {
-                            setMessage(error.message);
-                        } finally {
-                            working = pdfAction.disabled = false;
-                        }
-                        if (pdf && !signal.aborted) {
-                            pdfOptions.open = true;
-                            await uploadPdf(pdf, ids);
-                        }
-                    });
-                    pdfAction.className = 'przSectionUpload';
-                    const pdfActions = resultElement('div', 'przIdSideButtons');
-                    pdfActions.append(pdfAction);
-                    sides.append(pdfActions);
                 }
                 const pdfEntries = original.querySelectorAll('.przIdPdfEntry');
                 for (const entry of pdfEntries) {
