@@ -1183,7 +1183,7 @@ function przERPAfterRender(rows){
 </style>
 <style id="przManagementKpiStyle">
 .przManagementKpis{border:1px solid var(--border,#dce3eb);border-radius:18px;background:var(--surface,#fff);padding:16px;margin:15px 0 20px;box-shadow:0 8px 24px rgba(14,29,50,.045);}
-.przManagementKpis[hidden]{display:none!important}
+#przLREOctOverview[hidden]{display:none!important}
 .przKpiHeader{display:flex;gap:10px;justify-content:space-between;align-items:start;flex-wrap:wrap;margin-bottom:14px}
 .przKpiHeader h3{font-size:1.08rem;margin:0;color:var(--text,#152236)}
 .przKpiHeader small{display:block;color:var(--muted,#5a6b80);font-size:.78rem;margin-top:3px}
@@ -1493,7 +1493,7 @@ function przERPAfterRender(rows){
 <section class="dirCard" id="directorySection" aria-label="Directorio de Personas">
 <span class="przVisuallyHidden" id="dirSaveStatus" role="status" aria-live="polite">Iniciando guardado local…</span>
 
-<div id="przManagementKpis" class="przManagementKpis" hidden role="region" aria-label="Indicadores de cobertura del Directorio de Personas">
+<div id="przManagementKpis" class="przManagementKpis" role="region" aria-label="Indicadores de cobertura del Directorio de Personas">
  <div class="przKpiHeader"><div><h3>Indicadores de gestión de personas</h3><small>Cobertura del directorio · todas las fechas · personas únicas</small></div><small>Se actualiza al modificar fichas</small></div>
  <div class="przKpiGrid">
   <div class="przKpiItem primary"><strong id="przKpiPeopleTotal">—</strong><span class="przKpiName">Personas identificadas</span><span class="przKpiSub">Sin duplicar personas en ambas modalidades</span></div>
@@ -8270,7 +8270,7 @@ async function boot(){if(booted)return;booted=true;try{
  const src=data();let done=0;
  for(const r of src.registros){const hits=directoryProfiles.filter(p=>clean(p.rut)===clean(r[0]));if(hits.length!==1)continue;merge(hits[0],r);done++;}
  const section=document.getElementById('directorySection');
- if(section){wrap=document.createElement('section');wrap.id='przLREOctOverview';wrap.className='przLREBanner';wrap.setAttribute('aria-label','Control del libro de remuneraciones de octubre 2026');const head=section.querySelector('.dirTop');if(head)head.after(wrap);else section.prepend(wrap);}
+ if(section){wrap=document.createElement('section');wrap.id='przLREOctOverview';wrap.className='przLREBanner';wrap.hidden=true;wrap.setAttribute('aria-label','Control del libro de remuneraciones de octubre 2026');const head=section.querySelector('.dirTop');if(head)head.after(wrap);else section.prepend(wrap);}
  insertProfileHosts();
  renderOverview();await persist();directoryRender();
  // El método de cálculo de bruto vigente no se toca.
