@@ -656,7 +656,6 @@ const init = () => {
             const host = resultElement('div');
             host.style.display = 'contents';
             library.append(host);
-            let type = group.types[0];
             let working = false;
             const pendingFaces = new Map();
 
@@ -673,9 +672,6 @@ const init = () => {
 
             function refresh() {
                 const previous = host.querySelector('details');
-                const pdfWasOpen = host.querySelector('.przIdPdfOptions')?.open;
-                const modality = previous?.querySelector('.przDocModality')?.value || 'general';
-                const date = previous?.querySelector('.przDocDate')?.value || '';
                 const records = [...group.files].reverse().map(file => {
                     let info = {};
                     const prefix = 'SAVIA_CEDULA:';
@@ -693,23 +689,15 @@ const init = () => {
                         caras: info.caras,
                     };
                 });
-                host.innerHTML = przIdentitySectionHtml(group, records, profile ?? {}, modality, previous?.open ? ' open' : '');
+                host.innerHTML = przIdentitySectionHtml(group, records, profile ?? {}, 'general', previous?.open ? ' open' : '');
                 const details = host.firstElementChild;
                 const feedback = details.querySelector('.przIdStatus');
                 feedback.removeAttribute('id');
-                const dateField = details.querySelector('.przDocDate');
-                dateField.value = date;
-                const notice = details.querySelector('.przIdNotice');
-                notice.innerHTML = '<strong>Expediente reservado.</strong> Guarda solo lo indispensable para una finalidad laboral justificada. Las imágenes son para consulta y no constituyen validación del Registro Civil.';
                 const original = details.querySelector('.przIdSource');
+                const pdfEntries = [...original.querySelectorAll('.przIdPdfEntry')];
+                original.remove();
                 const sides = details.querySelector('.przIdSides').parentElement;
                 sides.querySelector('.przIdFormatLabel').textContent = 'Anverso y reverso';
-                const pdfOptions = resultElement('details', 'przIdPdfOptions');
-                pdfOptions.open = Boolean(pdfWasOpen);
-                pdfOptions.append(resultElement('summary', '', 'Adjuntar PDF existente'), original);
-                original.querySelector('.przIdFormatLabel').remove();
-                original.querySelector('p').textContent = 'Selecciona un PDF que ya tengas escaneado. Puede contener las dos caras.';
-                notice.after(sides, pdfOptions);
                 const unassigned = details.querySelector('.przIdLegacy');
                 if (unassigned) {
                     const container = unassigned.parentElement;
@@ -719,51 +707,10 @@ const init = () => {
                         .map(renderFile));
                 }
 
-                const uploadPDF = details.querySelector('[data-doc-upload="identidad"]');
-                const pdfInput = details.querySelector('.przDocFile');
-                pdfInput.disabled = uploadPDF.disabled = !type;
                 const setMessage = message => {
                     const status = host.querySelector('.przIdStatus');
                     if (status) status.textContent = message;
                 };
-                if (!type) setMessage('Puedes tomar y revisar una foto. Para guardarla, el catálogo de RRHH debe tener activo el tipo Cédula de identidad.');
-
-                async function uploadPdf(file) {
-                    if (!file || working || signal.aborted) return;
-                    if (!/\.pdf$/i.test(file.name)) {
-                        setMessage('Selecciona un archivo PDF.');
-                        return;
-                    }
-                    working = true;
-                    setMessage('Guardando documento…');
-                    try {
-                        if (!type) {
-                            const catalog = await documents.tipos(id);
-                            type = catalog.find(item => groupByCode(item.codigo) === group);
-                            if (!type) throw Error('El tipo Cédula de identidad no está activo en el catálogo de RRHH.');
-                            types.push(type);
-                            group.types.push(type);
-                        }
-                        const saved = await documents.subir({
-                            trabajadorId: id,
-                            tipoId: type.id,
-                            archivos: [file],
-                            observaciones: 'SAVIA_CEDULA:' + JSON.stringify({
-                                lado: 'pdf', fecha: dateField.value, modalidad: details.querySelector('.przDocModality').value,
-                            }),
-                        });
-                        if (signal.aborted) return;
-                        // La confirmación de carga ya contiene la imagen persistida.
-                        refreshVersion++;
-                        const savedIds = new Set(saved.map(record => record.id));
-                        updateDocumentGroups([...saved, ...listedDocuments.filter(record => !savedIds.has(record.id))]);
-                        setMessage('PDF guardado.');
-                    } catch (error) {
-                        setMessage(error.message);
-                    } finally {
-                        working = false;
-                    }
-                }
 
                 const latestFaces = ['anverso', 'reverso'].map(side =>
                     pendingFaces.get(side) || records.filter(item => item.lado === side && przIdentityPic(item)).at(-1)
@@ -800,7 +747,7 @@ const init = () => {
                 downloadPath.setAttribute('d', 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4');
                 downloadIcon.append(downloadPath);
                 downloadPdf.prepend(downloadIcon);
-                pdfCard.append(pdfHeading, pdfStatus, downloadPdf);
+                pdfCard.append(pdfHeading, pdfStatus, downloadPdf, ...pdfEntries);
                 sides.before(pdfCard);
 
                 const captureHeading = resultElement('div', 'przIdFormatLabel');
@@ -822,26 +769,11 @@ const init = () => {
                         : 'Escanea o carga una imagen y presiona Guardar para verla temporalmente en el recuadro.';
                     sides.querySelector('.przIdSides').classList.toggle('przIdGuidedSides', nextFace !== -1);
                 }
-                const pdfEntries = original.querySelectorAll('.przIdPdfEntry');
                 for (const entry of pdfEntries) {
                     const view = entry.querySelector('[data-doc-view]');
                     const record = records.find(item => String(item.id) === view.dataset.docView);
                     if (record?.caras) entry.querySelector('small').textContent = 'PDF generado desde anverso y reverso';
                 }
-
-                uploadPDF.onclick = () => {
-                    const file = pdfInput.files[0];
-                    if (!file) {
-                        setMessage('Selecciona el PDF original.');
-                        return;
-                    }
-                    przDocModalShow('Revisar PDF original', 'Cédula de identidad', resultElement('p', '', file.name),
-                        '<button type="button" data-doc-cancel>Cancelar</button><button type="button" id="rrhhConfirmIdentityPdf" class="primaryDocAction">Confirmar y guardar</button>');
-                    document.getElementById('rrhhConfirmIdentityPdf').onclick = () => {
-                        przDocModalClose();
-                        uploadPdf(file);
-                    };
-                };
 
                 for (const [index, side] of ['anverso', 'reverso'].entries()) {
                     const region = details.querySelector(`[data-prz-id-side="${side}"]`);
@@ -862,7 +794,6 @@ const init = () => {
                             pendingFaces.set(face, {file: preparedFile, url: URL.createObjectURL(preparedFile)});
                             refresh();
                             host.querySelector('details').open = true;
-                            setMessage(`${przIdentitySideName(face)} visible en el recuadro. Vista temporal.`);
                             requestAnimationFrame(() => {
                                 if (signal.aborted) return;
                                 const preparedRegion = host.querySelector(`[data-prz-id-side="${face}"]`);
