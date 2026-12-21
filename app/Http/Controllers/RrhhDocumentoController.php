@@ -167,9 +167,16 @@ class RrhhDocumentoController extends Controller
 
         $data = $request->validate([
             'tipo_documento_id' => [
-                'required',
+                'required_without:tipo_documento_codigo',
+                'nullable',
                 'integer',
                 'exists:rrhh_tipos_documentos,id',
+            ],
+            'tipo_documento_codigo' => [
+                'required_without:tipo_documento_id',
+                'nullable',
+                'in:contratos',
+                'prohibits:tipo_documento_id',
             ],
 
             'archivos' => [
@@ -205,9 +212,19 @@ class RrhhDocumentoController extends Controller
             ],
         ]);
 
-        $tipo = RrhhTipoDocumento::query()
-            ->where('activo', true)
-            ->findOrFail($data['tipo_documento_id']);
+        if (($data['tipo_documento_codigo'] ?? null) === 'contratos') {
+            $tipo = RrhhTipoDocumento::firstOrCreate(
+                ['codigo' => 'contratos'],
+                ['nombre' => 'Contratos', 'requiere_periodo' => false, 'activo' => true, 'orden' => 1],
+            );
+            if (! $tipo->activo || $tipo->requiere_periodo) {
+                $tipo->update(['activo' => true, 'requiere_periodo' => false]);
+            }
+        } else {
+            $tipo = RrhhTipoDocumento::query()
+                ->where('activo', true)
+                ->findOrFail($data['tipo_documento_id']);
+        }
 
         $anio = $data['anio'] ?? null;
         $mes = $data['mes'] ?? null;

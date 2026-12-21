@@ -116,6 +116,7 @@ window.RrhhDocumentos = (() => {
     async function subir({
         trabajadorId,
         tipoId,
+        tipoCodigo = null,
         archivos,
         anio = null,
         mes = null,
@@ -147,10 +148,11 @@ window.RrhhDocumentos = (() => {
 
             const formData = new FormData();
 
-            formData.append(
-                'tipo_documento_id',
-                validarId(tipoId)
-            );
+            if (tipoCodigo) {
+                formData.append('tipo_documento_codigo', tipoCodigo);
+            } else {
+                formData.append('tipo_documento_id', validarId(tipoId));
+            }
 
             formData.append('archivos[]', lista[i]);
 

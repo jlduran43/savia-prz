@@ -643,8 +643,18 @@ const init = () => {
             thumb.setAttribute('aria-label', 'Previsualizar ' + file.nombre_original);
             const info = resultElement('div', 'przDocInfo');
             const period = [file.mes ? String(file.mes).padStart(2, '0') : null, file.anio].filter(Boolean).join('/');
+            const contractDetails = [];
+            if (file.observaciones?.startsWith('SAVIA_CONTRATO:')) {
+                try {
+                    const metadata = JSON.parse(file.observaciones.slice('SAVIA_CONTRATO:'.length));
+                    contractDetails.push({general: 'General', ct: 'Código del Trabajo', hon: 'Honorarios'}[metadata.modalidad]);
+                    if (metadata.fecha) contractDetails.push(metadata.fecha.split('-').reverse().join('-'));
+                } catch {
+                    // Los documentos anteriores pueden no tener metadata estructurada.
+                }
+            }
             info.append(resultElement('strong', '', file.nombre_original),
-                resultElement('small', '', [file.tipo_documento?.nombre, period, Math.round(file.tamano / 1024) + ' KB'].filter(Boolean).join(' · ')));
+                resultElement('small', '', [file.tipo_documento?.nombre, ...contractDetails, period, Math.round(file.tamano / 1024) + ' KB'].filter(Boolean).join(' · ')));
             const actions = resultElement('div', 'przDocActions');
             actions.append(button('Ver', () => documents.visualizar(id, file.id)),
                 button('Descargar', () => documents.descargar(id, file.id)));
@@ -903,6 +913,119 @@ const init = () => {
             return refresh;
         }
 
+        function renderContractUpload(details, body) {
+            const form = resultElement('form', 'przContractUpload');
+            const hint = resultElement('p', 'przDocHint', 'Puedes arrastrar archivos directamente sobre esta tarjeta, incluso cuando esté cerrada. Se pedirá confirmación antes de guardarlos.');
+            const fields = resultElement('div', 'przDocUpload');
+            const modality = document.createElement('select');
+            const options = [['general', 'General'], ['ct', 'Código del Trabajo'], ['hon', 'Honorarios']];
+            for (const [value, label] of options) modality.add(new Option(label, value));
+            const date = document.createElement('input');
+            date.type = 'date';
+            date.lang = 'es-CL';
+            const files = document.createElement('input');
+            files.type = 'file';
+            files.multiple = true;
+            files.accept = '.pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx';
+            for (const [name, field] of [['Modalidad', modality], ['Fecha del documento', date], ['Seleccionar archivos', files]]) {
+                const fieldLabel = resultElement('label', field === files ? 'przDocFileLabel' : '', name);
+                fieldLabel.append(field);
+                fields.append(fieldLabel);
+            }
+            const submit = resultElement('button', 'przSectionUpload', 'Revisar y adjuntar');
+            submit.type = 'submit';
+            const feedback = resultElement('p', 'przDocHint przContractFeedback');
+            feedback.setAttribute('role', 'status');
+            form.append(hint, fields, submit, feedback);
+            body.append(form);
+            let uploading = false;
+
+            function review(selected) {
+                if (uploading || signal.aborted) return;
+                const queue = Array.from(selected || []);
+                if (!queue.length) {
+                    feedback.textContent = 'Selecciona al menos un archivo.';
+                    return;
+                }
+                const invalid = queue.find(file => !/\.(pdf|jpe?g|png|docx?|xlsx?)$/i.test(file.name) || file.size > 20 * 1024 * 1024);
+                if (invalid) {
+                    feedback.textContent = `Revisa el formato o tamaño de ${invalid.name}. El límite es de 20 MB por archivo.`;
+                    return;
+                }
+                feedback.textContent = '';
+                const reviewBody = resultElement('div');
+                const reviewFields = resultElement('div', 'przDocUpload');
+                const reviewModality = modality.cloneNode(true);
+                reviewModality.value = modality.value;
+                const reviewDate = date.cloneNode(true);
+                reviewDate.value = date.value;
+                for (const [name, field] of [['Modalidad', reviewModality], ['Fecha del documento', reviewDate]]) {
+                    const fieldLabel = resultElement('label', '', name);
+                    fieldLabel.append(field);
+                    reviewFields.append(fieldLabel);
+                }
+                const fileList = resultElement('div');
+                const reviewStatus = resultElement('p', 'przDocHint');
+                reviewStatus.setAttribute('role', 'status');
+                const rows = queue.map(file => resultElement('div', 'przDocsRenameRow', `${file.name} · ${Math.round(file.size / 1024)} KB`));
+                fileList.append(...rows);
+                reviewBody.append(reviewFields, fileList, reviewStatus);
+                przDocModalShow('Revisar contratos', 'Confirma los archivos que se incorporarán al expediente del trabajador.', reviewBody,
+                    '<button type="button" data-doc-cancel>Cancelar</button><button type="button" id="rrhhConfirmContracts" class="primaryDocAction">Confirmar y adjuntar</button>');
+                const confirm = document.getElementById('rrhhConfirmContracts');
+                let uploaded = 0;
+                confirm.onclick = async () => {
+                    if (uploading || signal.aborted) return;
+                    uploading = submit.disabled = confirm.disabled = true;
+                    try {
+                        while (uploaded < queue.length && !signal.aborted) {
+                            reviewStatus.textContent = `Guardando contrato ${uploaded + 1} de ${queue.length}…`;
+                            await documents.subir({trabajadorId: id, tipoCodigo: 'contratos', archivos: [queue[uploaded]],
+                                observaciones: 'SAVIA_CONTRATO:' + JSON.stringify({modalidad: reviewModality.value, fecha: reviewDate.value})});
+                            rows[uploaded].textContent += ' · Guardado';
+                            uploaded++;
+                        }
+                        if (signal.aborted) return;
+                        files.value = '';
+                        modality.value = reviewModality.value;
+                        date.value = reviewDate.value;
+                        feedback.textContent = `${uploaded} contrato(s) guardado(s).`;
+                        przDocModalClose();
+                    } catch (error) {
+                        reviewStatus.textContent = error.message;
+                        feedback.textContent = `${uploaded} de ${queue.length} contrato(s) guardado(s).`;
+                    } finally {
+                        try {
+                            if (!signal.aborted) await refreshDocuments();
+                        } catch (error) {
+                            feedback.textContent += ' No se pudo actualizar la lista. ' + error.message;
+                        }
+                        uploading = submit.disabled = confirm.disabled = false;
+                    }
+                };
+            }
+
+            form.addEventListener('submit', event => {
+                event.preventDefault();
+                review(files.files);
+            });
+            details.addEventListener('dragover', event => {
+                if (!Array.from(event.dataTransfer?.types || []).includes('Files')) return;
+                event.preventDefault();
+                details.classList.add('przDragOver');
+            });
+            details.addEventListener('dragleave', event => {
+                if (!details.contains(event.relatedTarget)) details.classList.remove('przDragOver');
+            });
+            details.addEventListener('drop', event => {
+                if (!event.dataTransfer?.files.length) return;
+                event.preventDefault();
+                details.classList.remove('przDragOver');
+                details.open = true;
+                review(event.dataTransfer.files);
+            });
+        }
+
         function renderCategory(group) {
             if (group.key === 'identidad') return renderIdentity(group);
             const details = resultElement('details', 'przDocCategory');
@@ -918,7 +1041,9 @@ const init = () => {
             const body = resultElement('div', 'przDocCategoryBody');
             const cards = resultElement('div', 'przDocCards');
             details.append(heading, body);
-            if (group.types.length) {
+            if (group.key === 'contratos') {
+                renderContractUpload(details, body);
+            } else if (group.types.length) {
                 const upload = resultElement('form');
                 const fields = resultElement('div', 'przDocUpload');
                 const type = document.createElement('select');
