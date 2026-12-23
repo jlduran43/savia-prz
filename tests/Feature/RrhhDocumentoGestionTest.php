@@ -35,7 +35,7 @@ class RrhhDocumentoGestionTest extends TestCase
         )])->assertSuccessful();
     }
 
-    public function test_contract_can_be_uploaded_renamed_moved_and_deleted(): void
+    public function test_contracts_and_annexes_can_be_managed_in_their_respective_categories(): void
     {
         Storage::fake('rrhh_privado');
         $user = User::factory()->create(['activo' => true, 'acceso_menu_completo' => true]);
@@ -79,5 +79,20 @@ class RrhhDocumentoGestionTest extends TestCase
         $this->assertDatabaseHas('rrhh_documentos_auditoria', ['documento_id' => $document->id, 'accion' => 'RENOMBRE']);
         $this->assertDatabaseHas('rrhh_documentos_auditoria', ['documento_id' => $document->id, 'accion' => 'TRASLADO']);
 
+        $metadata = 'SAVIA_ANEXO:{"modalidad":"ct","fecha":"2026-12-23","nombre_origen":"anexo.pdf"}';
+
+        $response = $this->actingAs($user)->post($base, [
+            'tipo_documento_codigo' => 'anexos',
+            'archivos' => [UploadedFile::fake()->create('PRZ_PRUEBA_ANEXO_20261223_01.pdf', 3, 'application/pdf')],
+            'observaciones' => $metadata,
+        ], ['Accept' => 'application/json'])->assertCreated();
+
+        $document = RrhhDocumento::findOrFail($response->json('documentos.0.id'));
+        $this->assertSame($metadata, $document->observaciones);
+        $this->assertSame('anexos', $document->tipoDocumento->codigo);
+        $this->assertStringContainsString('/anexos/', $document->ruta_archivo);
+        Storage::disk('rrhh_privado')->assertExists($document->ruta_archivo);
+        $this->getJson($base)->assertOk()->assertJsonPath('documentos.0.tipo_documento.codigo', 'anexos');
+        $this->get($base.'/'.$document->id.'/download')->assertOk()->assertDownload('PRZ_PRUEBA_ANEXO_20261223_01.pdf');
     }
 }
