@@ -10,10 +10,33 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class RrhhDocumentoController extends Controller
 {
+    private const CATEGORIAS = [
+        'sin_clasificar' => ['Sin clasificar', false],
+        'contratos' => ['Contratos', false],
+        'anexos' => ['Anexos y pactos', false],
+        'curriculum' => ['Currículum vitae', false],
+        'cedula_identidad' => ['Cédula de identidad', false],
+        'licencia_conducir' => ['Licencia de conducir', false],
+        'liquidaciones' => ['Liquidaciones', true],
+        'comprobantes_pago' => ['Comprobantes de pago', true],
+        'asistencia' => ['Asistencia', true],
+        'horas_extraordinarias' => ['Horas extraordinarias', false],
+        'permisos' => ['Permisos administrativos', false],
+        'vacaciones' => ['Vacaciones', false],
+        'licencias' => ['Licencias médicas', false],
+        'amonestaciones' => ['Amonestaciones', false],
+        'finiquitos' => ['Finiquitos', false],
+        'certificados' => ['Certificados', false],
+        'honorarios' => ['Boletas de honorarios', true],
+        'informes' => ['Informes de actividades', false],
+        'otros' => ['Otros documentos', false],
+    ];
+
     private function autorizar(): void
     {
         Gate::authorize('rrhh-documentacion');
@@ -35,7 +58,8 @@ class RrhhDocumentoController extends Controller
 
     private function auditar(
         RrhhDocumento $documento,
-        string $accion
+        string $accion,
+        array $detalle = []
     ): void {
         DB::table('rrhh_documentos_auditoria')->insert([
             'documento_id' => $documento->id,
@@ -44,6 +68,7 @@ class RrhhDocumentoController extends Controller
             'detalle' => json_encode([
                 'trabajador_id' => $documento->trabajador_id,
                 'tipo_documento_id' => $documento->tipo_documento_id,
+                ...$detalle,
             ]),
             'created_at' => now(),
         ]);
@@ -440,6 +465,130 @@ class RrhhDocumentoController extends Controller
                 'X-Content-Type-Options' => 'nosniff',
             ]
         );
+    }
+
+    public function rename(Request $request, int $trabajadorId, int $documentoId): \Illuminate\Http\JsonResponse
+    {
+        $this->autorizar();
+        $this->trabajador($trabajadorId);
+        $data = $request->validate(['nombre' => ['required', 'string', 'max:255']]);
+        $nombre = trim($data['nombre']);
+
+        if ($nombre === '' || preg_match('~[\\x00-\\x1f\\x7f/\\\\\\\\:*?"<>|]~u', $nombre)) {
+            throw ValidationException::withMessages(['nombre' => 'Ingresa un nombre de archivo válido.']);
+        }
+
+        DB::transaction(function () use ($trabajadorId, $documentoId, $nombre): void {
+            $documento = RrhhDocumento::query()->where('trabajador_id', $trabajadorId)
+                ->lockForUpdate()->findOrFail($documentoId);
+            $extension = pathinfo($documento->nombre_original, PATHINFO_EXTENSION);
+            if (strcasecmp($extension, pathinfo($nombre, PATHINFO_EXTENSION)) !== 0) {
+                throw ValidationException::withMessages(['nombre' => 'Conserva la extensión del archivo original.']);
+            }
+
+            if ($nombre !== $documento->nombre_original) {
+                if (RrhhDocumento::query()->where('trabajador_id', $trabajadorId)
+                    ->whereKeyNot($documento->id)->whereRaw('LOWER(nombre_original) = ?', [Str::lower($nombre)])->exists()) {
+                    throw ValidationException::withMessages(['nombre' => 'Nombre ya utilizado por otro archivo.']);
+                }
+                $anterior = $documento->nombre_original;
+                $documento->update(['nombre_original' => $nombre]);
+                $this->auditar($documento, 'RENOMBRE', ['nombre_anterior' => $anterior, 'nombre_nuevo' => $nombre]);
+            }
+        });
+
+        return response()->json(['ok' => true, 'message' => 'Nombre actualizado.']);
+    }
+
+    public function move(Request $request, int $trabajadorId, int $documentoId): \Illuminate\Http\JsonResponse
+    {
+        $this->autorizar();
+        $this->trabajador($trabajadorId);
+        $data = $request->validate([
+            'tipo_documento_id' => ['required_without:tipo_documento_codigo', 'nullable', 'integer', 'exists:rrhh_tipos_documentos,id'],
+            'tipo_documento_codigo' => ['required_without:tipo_documento_id', 'nullable', 'prohibits:tipo_documento_id', Rule::in(array_keys(self::CATEGORIAS))],
+            'anio' => ['nullable', 'integer', 'between:1900,9999'],
+            'mes' => ['nullable', 'integer', 'between:1,12'],
+        ]);
+
+        $disk = Storage::disk('rrhh_privado');
+        $rutaAnterior = null;
+        $rutaNueva = null;
+
+        try {
+            DB::transaction(function () use ($data, $trabajadorId, $documentoId, $disk, &$rutaAnterior, &$rutaNueva): void {
+                $documento = RrhhDocumento::query()->where('trabajador_id', $trabajadorId)
+                    ->lockForUpdate()->findOrFail($documentoId);
+
+                if (isset($data['tipo_documento_codigo'])) {
+                    $codigo = $data['tipo_documento_codigo'];
+                    [$nombre, $requierePeriodo] = self::CATEGORIAS[$codigo];
+                    $tipo = RrhhTipoDocumento::firstOrCreate(['codigo' => $codigo], [
+                        'nombre' => $nombre, 'requiere_periodo' => $requierePeriodo, 'activo' => true,
+                    ]);
+                } else {
+                    $tipo = RrhhTipoDocumento::findOrFail($data['tipo_documento_id']);
+                }
+
+                if (! $tipo->activo) {
+                    throw ValidationException::withMessages(['tipo_documento_id' => 'La categoría seleccionada no está activa.']);
+                }
+
+                $anio = $data['anio'] ?? $documento->anio;
+                $mes = $data['mes'] ?? $documento->mes;
+                if (($tipo->requiere_periodo && (! $anio || ! $mes)) || ($mes && ! $anio)) {
+                    throw ValidationException::withMessages(['anio' => 'Selecciona el año y mes del documento.']);
+                }
+
+                if ((int) $documento->tipo_documento_id === $tipo->id && $anio == $documento->anio && $mes == $documento->mes) {
+                    return;
+                }
+
+                $directorio = "trabajadores/{$trabajadorId}/{$tipo->codigo}";
+                if ($anio) {
+                    $directorio .= "/{$anio}";
+                }
+                if ($mes) {
+                    $directorio .= '/'.str_pad((string) $mes, 2, '0', STR_PAD_LEFT);
+                }
+
+                $nombreAlmacenado = Str::uuid()->toString().'.'.pathinfo($documento->nombre_almacenado, PATHINFO_EXTENSION);
+                $rutaAnterior = $documento->ruta_archivo;
+                $rutaNueva = $directorio.'/'.$nombreAlmacenado;
+                if (! $disk->copy($rutaAnterior, $rutaNueva)) {
+                    throw new \RuntimeException('No se pudo trasladar el archivo.');
+                }
+
+                $tipoAnterior = $documento->tipo_documento_id;
+                $documento->update([
+                    'tipo_documento_id' => $tipo->id, 'ruta_archivo' => $rutaNueva,
+                    'nombre_almacenado' => $nombreAlmacenado, 'anio' => $anio, 'mes' => $mes,
+                ]);
+                $this->auditar($documento, 'TRASLADO', ['tipo_anterior_id' => $tipoAnterior]);
+            });
+        } catch (\Throwable $error) {
+            if ($rutaNueva) {
+                try {
+                    $disk->delete($rutaNueva);
+                } catch (\Throwable $cleanupError) {
+                    report($cleanupError);
+                }
+            }
+            throw $error;
+        }
+
+        // Si falla la limpieza, conservar la copia anterior evita perder el archivo.
+        if ($rutaAnterior) {
+            try {
+                if (! $disk->delete($rutaAnterior)) {
+                    report(new \RuntimeException('No se pudo limpiar la ubicación anterior de un documento RRHH.'));
+                }
+            } catch (\Throwable $cleanupError) {
+                report($cleanupError);
+            }
+        }
+
+        return response()->json(['ok' => true, 'message' => 'Documento movido correctamente.']);
     }
 
     /*

@@ -2226,6 +2226,16 @@ Route::middleware(['auth', 'can:rrhh-documentacion'])
             [RrhhDocumentoController::class, 'download']
         );
 
+        Route::patch(
+            '/{trabajadorId}/{documentoId}/renombrar',
+            [RrhhDocumentoController::class, 'rename']
+        )->whereNumber('trabajadorId')->whereNumber('documentoId');
+
+        Route::patch(
+            '/{trabajadorId}/{documentoId}/mover',
+            [RrhhDocumentoController::class, 'move']
+        )->whereNumber('trabajadorId')->whereNumber('documentoId');
+
         Route::delete(
             '/{trabajadorId}/{documentoId}',
             [RrhhDocumentoController::class, 'destroy']

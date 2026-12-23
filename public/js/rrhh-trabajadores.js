@@ -620,7 +620,16 @@ const init = () => {
     const typeCodes = {
         contratos: 'contrato', anexos: 'anexo', curriculum: 'cv', cedula_identidad: 'identidad',
         liquidaciones: 'liquidacion', permisos: 'permiso', certificados: 'certificado',
-        honorarios: 'boleta', otros: 'otro',
+        honorarios: 'boleta', otros: 'otro', comprobantes_pago: 'comprobante',
+        licencias: 'licencia', amonestaciones: 'amonestacion', finiquitos: 'finiquito',
+        capacitaciones: 'certificado', informes: 'informe',
+    };
+    const categoryCodes = {
+        sinclasificar: 'sin_clasificar', contratos: 'contratos', anexos: 'anexos', cv: 'curriculum',
+        identidad: 'cedula_identidad', licencia_conducir: 'licencia_conducir', liquidaciones: 'liquidaciones',
+        comprobantes: 'comprobantes_pago', asistencia: 'asistencia', horas: 'horas_extraordinarias',
+        permisos: 'permisos', vacaciones: 'vacaciones', licencias: 'licencias', amonestaciones: 'amonestaciones',
+        finiquitos: 'finiquitos', formacion: 'certificados', boletas: 'honorarios', informes: 'informes', otros: 'otros',
     };
     const monthFormat = new Intl.DateTimeFormat('es-CL', {month: 'long'});
 
@@ -636,29 +645,183 @@ const init = () => {
         };
         for (const type of types) groupByCode(type.codigo).types.push(type);
 
-        function renderFile(file) {
-            const card = resultElement('article', 'przDocItem');
-            const thumb = button(przDocTypeIcon({nombre: file.nombre_original}), () => documents.visualizar(id, file.id));
-            thumb.className = 'przDocThumb';
-            thumb.setAttribute('aria-label', 'Previsualizar ' + file.nombre_original);
-            const info = resultElement('div', 'przDocInfo');
-            const period = [file.mes ? String(file.mes).padStart(2, '0') : null, file.anio].filter(Boolean).join('/');
-            const contractDetails = [];
-            if (file.observaciones?.startsWith('SAVIA_CONTRATO:')) {
+        function contractMetadata(file) {
+            try {
+                if (file.observaciones?.startsWith('SAVIA_CONTRATO:')) {
+                    return JSON.parse(file.observaciones.slice('SAVIA_CONTRATO:'.length)) || {};
+                }
+            } catch { /* Los documentos anteriores pueden no tener metadata estructurada. */ }
+            return {};
+        }
+
+        function previewFile(file) {
+            const body = resultElement('div');
+            const url = '/rrhh-documentos/' + encodeURIComponent(id) + '/' + encodeURIComponent(file.id) + '/preview';
+            if (file.mime_type === 'application/pdf') {
+                const area = resultElement('div', 'przDocumentsPreviewArea');
+                const frame = document.createElement('iframe');
+                frame.title = 'Vista ampliada de PDF';
+                frame.src = url + '#toolbar=1&view=FitH';
+                area.append(frame);
+                body.append(area);
+            } else if (['image/jpeg', 'image/png'].includes(file.mime_type)) {
+                const area = resultElement('div', 'przDocumentsPreviewArea');
+                const image = document.createElement('img');
+                image.src = url;
+                image.alt = file.nombre_original;
+                area.append(image);
+                body.append(area);
+            } else {
+                body.append(resultElement('p', 'przDocHint', 'Descarga el documento para abrirlo con una aplicación compatible.'));
+            }
+            przDocModalShow(file.nombre_original, 'Documento del expediente', body,
+                '<button type="button" data-doc-cancel>Cerrar</button><button type="button" id="rrhhDownloadDocument" class="primaryDocAction">Descargar</button>', true);
+            document.getElementById('rrhhDownloadDocument').onclick = () => documents.descargar(id, file.id);
+        }
+
+        function renameFile(file) {
+            const body = resultElement('div', 'przDocsRenameRow');
+            const original = contractMetadata(file).nombre_origen || file.nombre_original;
+            body.append(resultElement('span', 'przOriginalName', 'Original: ' + original));
+            const label = resultElement('label', '', 'Nombre institucional');
+            const input = document.createElement('input');
+            input.value = file.nombre_original;
+            input.maxLength = 180;
+            label.append(input);
+            const feedback = resultElement('p', 'przDocHint');
+            feedback.setAttribute('role', 'status');
+            body.append(label, feedback);
+            przDocModalShow('Cambiar nombre del documento', 'Modifica el nombre visible del archivo.', body,
+                '<button type="button" data-doc-cancel>Cancelar</button><button type="button" id="rrhhSaveName" class="primaryDocAction">Guardar nombre</button>');
+            const save = document.getElementById('rrhhSaveName');
+            save.onclick = async () => {
+                if (save.disabled || signal.aborted) return;
                 try {
-                    const metadata = JSON.parse(file.observaciones.slice('SAVIA_CONTRATO:'.length));
-                    contractDetails.push({general: 'General', ct: 'Código del Trabajo', hon: 'Honorarios'}[metadata.modalidad]);
-                    if (metadata.fecha) contractDetails.push(metadata.fecha.split('-').reverse().join('-'));
-                } catch {
-                    // Los documentos anteriores pueden no tener metadata estructurada.
+                    const name = przDocNiceName(input.value, {name: file.nombre_original});
+                    if (listedDocuments.some(other => other.id !== file.id && other.nombre_original.toLowerCase() === name.toLowerCase())) {
+                        throw Error('Nombre ya utilizado por otro archivo.');
+                    }
+                    save.disabled = true;
+                    await documents.renombrar(id, file.id, name);
+                    przDocModalClose();
+                    await refreshDocuments();
+                } catch (error) {
+                    feedback.textContent = error.message;
+                    if (!feedback.isConnected) window.alert(error.message);
+                } finally { save.disabled = false; }
+            };
+        }
+
+        async function moveFile(file, target, select, currentGroup) {
+            const codigo = categoryCodes[target.key];
+            const type = target.types.find(item => item.codigo === codigo) || target.types[0];
+            const destination = type ? {tipo_documento_id: type.id} : {tipo_documento_codigo: codigo};
+            const requiresPeriod = type ? Boolean(type.requiere_periodo) : ['liquidaciones', 'comprobantes', 'asistencia', 'boletas'].includes(target.key);
+            const date = contractMetadata(file).fecha || '';
+            if (requiresPeriod) {
+                destination.anio = file.anio || Number(date.slice(0, 4)) || null;
+                destination.mes = file.mes || Number(date.slice(5, 7)) || null;
+                if (!destination.anio || !destination.mes) {
+                    const body = resultElement('div', 'przDocUpload');
+                    const year = document.createElement('input');
+                    year.type = 'number'; year.min = '1900'; year.max = '9999'; year.value = destination.anio || '';
+                    const month = document.createElement('select');
+                    month.add(new Option('Seleccionar…', ''));
+                    for (let n = 1; n <= 12; n++) month.add(new Option(monthFormat.format(new Date(2026, n - 1, 1)), String(n)));
+                    month.value = destination.mes || '';
+                    for (const [name, field] of [['Año', year], ['Mes', month]]) {
+                        const label = resultElement('label', '', name);
+                        label.append(field); body.append(label);
+                    }
+                    const feedback = resultElement('p', 'przDocHint');
+                    body.append(feedback);
+                    select.value = currentGroup.key;
+                    przDocModalShow('Mover documento', 'Indica el período requerido por ' + target.label.split(' · ')[0] + '.', body,
+                        '<button type="button" data-doc-cancel>Cancelar</button><button type="button" id="rrhhMoveDocument" class="primaryDocAction">Mover documento</button>');
+                    const confirm = document.getElementById('rrhhMoveDocument');
+                    confirm.onclick = async () => {
+                        if (confirm.disabled || signal.aborted) return;
+                        if (!year.value || !month.value || !year.checkValidity()) {
+                            feedback.textContent = 'Selecciona un año y un mes válidos.'; return;
+                        }
+                        confirm.disabled = true;
+                        try {
+                            await documents.mover(id, file.id, {...destination, anio: year.value, mes: month.value});
+                            przDocModalClose();
+                            openCategory(target.key);
+                            await refreshDocuments();
+                        } catch (error) {
+                            feedback.textContent = error.message;
+                            if (!feedback.isConnected) window.alert(error.message);
+                        } finally { confirm.disabled = false; }
+                    };
+                    return;
                 }
             }
-            info.append(resultElement('strong', '', file.nombre_original),
-                resultElement('small', '', [file.tipo_documento?.nombre, ...contractDetails, period, Math.round(file.tamano / 1024) + ' KB'].filter(Boolean).join(' · ')));
+            select.disabled = true;
+            try {
+                await documents.mover(id, file.id, destination);
+                openCategory(target.key);
+                await refreshDocuments();
+            } catch (error) {
+                select.value = currentGroup.key;
+                window.alert(error.message);
+            } finally { select.disabled = false; }
+        }
+
+        function openCategory(key) {
+            const category = Array.from(library.querySelectorAll('details[data-registered-doc-section], details[data-doc-section]'))
+                .find(section => (section.dataset.registeredDocSection || section.dataset.docSection) === key);
+            if (category) category.open = true;
+        }
+
+        function renderFile(file, group) {
+            const card = resultElement('article', 'przDocItem');
+            card.dataset.registeredDocId = String(file.id);
+            const thumb = button('', () => previewFile(file));
+            thumb.className = 'przDocThumb';
+            thumb.setAttribute('aria-label', 'Previsualizar ' + file.nombre_original);
+            const glyph = resultElement('span', 'przDocTypeIcon', '▣');
+            const icon = resultElement('span', '', przDocTypeIcon({nombre: file.nombre_original}));
+            thumb.append(glyph, icon);
+            const info = resultElement('div', 'przDocInfo');
+            const period = [file.mes ? String(file.mes).padStart(2, '0') : null, file.anio].filter(Boolean).join('/');
+            const metadata = contractMetadata(file);
+            const modality = {general: 'General', ct: 'Código del Trabajo', hon: 'Honorarios'}[metadata.modalidad];
+            const date = metadata.fecha || file.created_at?.slice(0, 10) || 'Sin fecha';
+            const name = resultElement('strong', '', file.nombre_original);
+            name.title = file.nombre_original;
+            info.append(name, resultElement('small', '', [modality || (group.key === 'contratos' ? 'General' : file.tipo_documento?.nombre), date, period, Math.round(file.tamano / 1024) + ' KB'].filter(Boolean).join(' · ')));
             const actions = resultElement('div', 'przDocActions');
-            actions.append(button('Ver', () => documents.visualizar(id, file.id)),
-                button('Descargar', () => documents.descargar(id, file.id)));
-            card.append(thumb, info, actions);
+            const first = resultElement('div', 'przDocActionRow');
+            first.append(button('Ver', () => previewFile(file)), button('Descargar', () => documents.descargar(id, file.id)));
+            const second = resultElement('div', 'przDocActionRow');
+            const remove = button('Eliminar', async () => {
+                if (remove.disabled || signal.aborted || !window.confirm('¿Eliminar este documento del expediente?')) return;
+                remove.disabled = true;
+                try { await documents.eliminar(id, file.id); await refreshDocuments(); }
+                catch (error) { window.alert(error.message); }
+                finally { remove.disabled = false; }
+            });
+            remove.className = 'przRemoveDoc';
+            second.append(button('Renombrar', () => renameFile(file)), remove);
+            actions.append(first, second);
+            const moveLabel = resultElement('label', 'przRegisteredDocMove', 'Mover a');
+            const select = document.createElement('select');
+            select.setAttribute('aria-label', 'Cambiar categoría de ' + file.nombre_original);
+            for (const target of groups) select.add(new Option(target.label.split(' · ')[0], target.key));
+            select.value = group.key;
+            select.onchange = () => {
+                const target = groups.find(item => item.key === select.value);
+                if (target && target !== group) moveFile(file, target, select, group);
+            };
+            moveLabel.append(select);
+            card.append(thumb, info, actions, moveLabel);
+            card.draggable = true;
+            card.addEventListener('dragstart', event => {
+                event.dataTransfer.setData('application/x-savia-rrhh-document', String(file.id));
+                event.dataTransfer.effectAllowed = 'move';
+            });
             return card;
         }
 
@@ -958,7 +1121,9 @@ const init = () => {
                 const reviewModality = modality.cloneNode(true);
                 reviewModality.value = modality.value;
                 const reviewDate = date.cloneNode(true);
-                reviewDate.value = date.value;
+                const now = new Date();
+                const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+                reviewDate.value = date.value || today;
                 for (const [name, field] of [['Modalidad', reviewModality], ['Fecha del documento', reviewDate]]) {
                     const fieldLabel = resultElement('label', '', name);
                     fieldLabel.append(field);
@@ -967,7 +1132,33 @@ const init = () => {
                 const fileList = resultElement('div');
                 const reviewStatus = resultElement('p', 'przDocHint');
                 reviewStatus.setAttribute('role', 'status');
-                const rows = queue.map(file => resultElement('div', 'przDocsRenameRow', `${file.name} · ${Math.round(file.size / 1024)} KB`));
+                const names = [];
+                const rows = queue.map(file => {
+                    const row = resultElement('div', 'przDocsRenameRow');
+                    row.append(resultElement('span', 'przOriginalName', `Original: ${file.name} · ${Math.round(file.size / 1024)} KB`));
+                    const label = resultElement('label', '', 'Nombre sugerido (puedes editarlo)');
+                    const input = document.createElement('input');
+                    input.maxLength = 180;
+                    input.addEventListener('input', () => { input.dataset.edited = '1'; });
+                    names.push(input); label.append(input); row.append(label);
+                    return row;
+                });
+                function suggestNames() {
+                    const used = new Set(listedDocuments.map(file => file.nombre_original.toLowerCase()));
+                    names.forEach(input => { if (input.dataset.edited === '1') used.add(input.value.toLowerCase()); });
+                    let sequence = 1;
+                    names.forEach((input, index) => {
+                        if (input.dataset.edited === '1') return;
+                        let suggested;
+                        do {
+                            suggested = przDocSuggestedName({...profile, nombres: profile?.nombres || ''}, 'contrato', reviewDate.value || today, queue[index].name, sequence++);
+                        } while (used.has(suggested.toLowerCase()));
+                        input.value = suggested;
+                        used.add(suggested.toLowerCase());
+                    });
+                }
+                suggestNames();
+                reviewDate.addEventListener('change', suggestNames);
                 fileList.append(...rows);
                 reviewBody.append(reviewFields, fileList, reviewStatus);
                 przDocModalShow('Revisar contratos', 'Confirma los archivos que se incorporarán al expediente del trabajador.', reviewBody,
@@ -978,11 +1169,21 @@ const init = () => {
                     if (uploading || signal.aborted) return;
                     uploading = submit.disabled = confirm.disabled = true;
                     try {
+                        const used = new Set(listedDocuments.map(file => file.nombre_original.toLowerCase()));
+                        const reviewed = queue.map((file, index) => {
+                            if (index < uploaded) return file;
+                            const filename = przDocNiceName(names[index].value, file);
+                            if (used.has(filename.toLowerCase())) throw Error('Nombre ya utilizado: ' + filename);
+                            used.add(filename.toLowerCase());
+                            return new File([file], filename, {type: file.type, lastModified: file.lastModified});
+                        });
+                        reviewModality.disabled = reviewDate.disabled = true;
+                        names.forEach(input => { input.disabled = true; });
                         while (uploaded < queue.length && !signal.aborted) {
                             reviewStatus.textContent = `Guardando contrato ${uploaded + 1} de ${queue.length}…`;
-                            await documents.subir({trabajadorId: id, tipoCodigo: 'contratos', archivos: [queue[uploaded]],
-                                observaciones: 'SAVIA_CONTRATO:' + JSON.stringify({modalidad: reviewModality.value, fecha: reviewDate.value})});
-                            rows[uploaded].textContent += ' · Guardado';
+                            await documents.subir({trabajadorId: id, tipoCodigo: 'contratos', archivos: [reviewed[uploaded]],
+                                observaciones: 'SAVIA_CONTRATO:' + JSON.stringify({modalidad: reviewModality.value, fecha: reviewDate.value, nombre_origen: queue[uploaded].name})});
+                            rows[uploaded].append(resultElement('p', 'przDocHint', 'Guardado'));
                             uploaded++;
                         }
                         if (signal.aborted) return;
@@ -1001,6 +1202,8 @@ const init = () => {
                             feedback.textContent += ' No se pudo actualizar la lista. ' + error.message;
                         }
                         uploading = submit.disabled = confirm.disabled = false;
+                        reviewModality.disabled = reviewDate.disabled = uploaded > 0;
+                        names.forEach((input, index) => { input.disabled = index < uploaded; });
                     }
                 };
             }
@@ -1029,6 +1232,7 @@ const init = () => {
         function renderCategory(group) {
             if (group.key === 'identidad') return renderIdentity(group);
             const details = resultElement('details', 'przDocCategory');
+            details.dataset.registeredDocSection = group.key;
             const heading = resultElement('summary');
             const icon = resultElement('span', 'przDocIcon');
             icon.innerHTML = przDocIcon(group.icon);
@@ -1103,7 +1307,9 @@ const init = () => {
                 });
                 body.append(upload);
             } else {
-                body.append(resultElement('p', 'przDocHint', 'Este apartado no tiene tipos de documento activos.'));
+                body.append(resultElement('p', 'przDocHint', group.key === 'sinclasificar'
+                    ? 'Arrastra archivos desde otras categorías o utiliza el selector «Mover a».'
+                    : 'Este apartado no tiene tipos de documento activos.'));
             }
             body.append(cards);
             library.append(details);
@@ -1111,7 +1317,7 @@ const init = () => {
             return () => {
                 label.textContent = `${group.files.length} archivo(s) · ${group.help}`;
                 cards.replaceChildren(...(group.files.length
-                    ? group.files.map(renderFile)
+                    ? group.files.map(file => renderFile(file, group))
                     : [resultElement('p', 'przNoFiles', 'Sin documentos en este apartado.')]));
             };
         }
@@ -1119,6 +1325,36 @@ const init = () => {
         const renderGroups = groups.map(renderCategory);
         let refreshVersion = 0;
         let listedDocuments = [];
+
+        const draggedDocumentType = 'application/x-savia-rrhh-document';
+        const dropCategory = event => event.target.closest('details[data-registered-doc-section], details[data-doc-section]');
+        library.addEventListener('dragover', event => {
+            if (!Array.from(event.dataTransfer?.types || []).includes(draggedDocumentType)) return;
+            const category = dropCategory(event);
+            if (!category) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'move';
+            category.classList.add('przDragOver');
+        }, {signal});
+        library.addEventListener('dragleave', event => {
+            const category = dropCategory(event);
+            if (category && !category.contains(event.relatedTarget)) category.classList.remove('przDragOver');
+        }, {signal});
+        library.addEventListener('drop', event => {
+            const documentId = event.dataTransfer?.getData(draggedDocumentType);
+            if (!documentId) return;
+            const category = dropCategory(event);
+            if (!category) return;
+            event.preventDefault();
+            category.classList.remove('przDragOver');
+            const file = listedDocuments.find(item => String(item.id) === documentId);
+            const target = groups.find(group => group.key === (category.dataset.registeredDocSection || category.dataset.docSection));
+            if (!file || !target) return;
+            const source = groups.find(group => group.files.includes(file));
+            const card = Array.from(library.querySelectorAll('[data-registered-doc-id]')).find(item => item.dataset.registeredDocId === documentId);
+            const select = card?.querySelector('select');
+            if (source && source !== target && select && !select.disabled) moveFile(file, target, select, source);
+        }, {signal});
 
         function updateDocumentGroups(files) {
             listedDocuments = files;

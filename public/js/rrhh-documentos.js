@@ -307,6 +307,22 @@ window.RrhhDocumentos = (() => {
         );
     }
 
+    async function renombrar(trabajadorId, documentoId, nombre) {
+        return request(`${API}/${validarId(trabajadorId)}/${validarId(documentoId)}/renombrar`, {
+            method: 'PATCH',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({nombre})
+        });
+    }
+
+    async function mover(trabajadorId, documentoId, destino) {
+        return request(`${API}/${validarId(trabajadorId)}/${validarId(documentoId)}/mover`, {
+            method: 'PATCH',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(destino)
+        });
+    }
+
     return {
         trabajadores,
         tipos,
@@ -315,6 +331,8 @@ window.RrhhDocumentos = (() => {
         visualizar,
         descargar,
         generarPdfCedula,
+        renombrar,
+        mover,
         eliminar
     };
 
