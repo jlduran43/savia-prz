@@ -309,8 +309,8 @@ window.ExcelJS={Workbook:MiniWorkbook}; window.PRZZipReader=Zip;
 .przDocHeading{flex:1;min-width:0}.przDocHeading strong{display:block;font-size:13px;color:#233e56}.przDocHeading small{display:block;font-size:11px;color:#728397;margin-top:2px}
 .przDocChevron{font-weight:850;color:#8095a8;transform:rotate(0deg);transition:transform .15s}.przDocCategory[open] .przDocChevron{transform:rotate(90deg)}
 .przDocCategoryBody{border-top:1px solid #e2ebf3;padding:13px}
-.przDocUpload{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:9px}
-.przDocUpload label{display:grid;gap:5px;color:#435973;font-weight:650;font-size:11px}
+.przDocUpload{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:9px;align-items:start}
+.przDocUpload label{display:grid;gap:5px;align-content:start;align-self:start;min-width:0;color:#435973;font-weight:650;font-size:11px}
 .przDocUpload input,.przDocUpload select{font:inherit;font-size:12px;border:1px solid #c7d6e5;padding:8px;border-radius:7px;max-width:100%;min-width:0;background:white}
 .przDocUpload .przDocFileLabel{grid-column:1/-1}
 .przContractUpload .przDocHint{font-size:13px;line-height:1.6;margin:0 0 20px}
@@ -409,8 +409,8 @@ window.ExcelJS={Workbook:MiniWorkbook}; window.PRZZipReader=Zip;
 .przDocumentsFooter{border-top:1px solid #e0eaf2;padding:14px 20px;display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
 .przDocumentsFooter button,.przViewerActions button{border:1px solid #c5d9e8;border-radius:9px;padding:10px 15px;font-weight:750;cursor:pointer;background:#edf4fa;color:#234966}
 .przDocumentsFooter .primaryDocAction{background:#1663a1;border-color:#1663a1;color:#fff}
-.przDocsFields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}
-.przDocsFields label,.przDocsRenameRow label{font-weight:650;font-size:12px;display:grid;gap:5px;color:#35546f}
+.przDocsFields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px;align-items:start}
+.przDocsFields label,.przDocsRenameRow label{font-weight:650;font-size:12px;display:grid;gap:5px;align-content:start;align-self:start;min-width:0;color:#35546f}
 .przDocsFields input,.przDocsFields select,.przDocsRenameRow input{min-width:0;width:100%;box-sizing:border-box;padding:10px;border:1px solid #bfd4e6;border-radius:8px;font:inherit;color:#1d334b;background:#fff}
 .przDocsRenameRow{padding:11px 12px;border:1px solid #d9e4ef;border-radius:10px;margin:8px 0;background:#fafcff}
 .przDocsRenameRow .przOriginalName{display:block;font-size:11px;color:#627993;margin-bottom:7px;overflow-wrap:anywhere}
@@ -8706,4 +8706,4 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 </script>
 
 <script src="/js/rrhh-cedula-scanner.js?v=10"></script>
-<script src="/js/rrhh-trabajadores.js?v=44"></script>
+<script src="/js/rrhh-trabajadores.js?v=45"></script>
