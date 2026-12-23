@@ -37,18 +37,19 @@ const init = () => {
  #rrhhServerDialog .rw-history-entry p{margin:0;overflow-wrap:anywhere}
 `;
  style.textContent += `
- #rrhhServerDialog .rw-date-field{position:relative;min-width:0}
- #rrhhServerDialog .rw-date-field input{padding-right:94px}
- #rrhhServerDialog .rw-date-field input::-webkit-calendar-picker-indicator{display:none}
- #rrhhServerDialog .rw-date-field .rw-calendar-toggle{position:absolute;right:4px;top:26px;padding:4px 7px;font-size:12px}
- #rrhhServerDialog .rw-calendar{margin-top:6px;padding:10px;border:1px solid #c5d5e8;border-radius:10px;background:#f8fbff}
- #rrhhServerDialog .rw-calendar-nav{display:grid;grid-template-columns:minmax(0,1fr) minmax(74px,.65fr);gap:6px}
- #rrhhServerDialog .rw-calendar-nav select{padding:6px}
- #rrhhServerDialog .rw-calendar-hint{margin:6px 0 0;font-size:12px;color:#435d75}
- #rrhhServerDialog .rw-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin-top:7px;text-align:center}
- #rrhhServerDialog .rw-calendar-grid span{font-size:11px;padding:3px 0}
- #rrhhServerDialog .rw-calendar-grid button{padding:5px 0;min-width:0;background:white}
- #rrhhServerDialog .rw-calendar-grid button[aria-pressed="true"]{background:#155a98;color:white}
+ :is(#rrhhServerDialog,#przRegisteredDocuments,#przDocumentsModal) .rw-date-field{position:relative;min-width:0}
+ :is(#rrhhServerDialog,#przRegisteredDocuments,#przDocumentsModal) .rw-date-field input{padding-right:94px}
+ :is(#rrhhServerDialog,#przRegisteredDocuments,#przDocumentsModal) .rw-date-field input::-webkit-calendar-picker-indicator{display:none}
+ :is(#rrhhServerDialog,#przRegisteredDocuments,#przDocumentsModal) .rw-date-field .rw-calendar-toggle{position:absolute;right:4px;top:26px;padding:4px 7px;border:1px solid #c5d5e8;border-radius:8px;background:#f1f6fc;color:#18334e;font-size:12px;cursor:pointer}
+ :is(#rrhhServerDialog,#przRegisteredDocuments,#przDocumentsModal) .rw-calendar{margin-top:6px;padding:10px;border:1px solid #c5d5e8;border-radius:10px;background:#f8fbff}
+ :is(#rrhhServerDialog,#przRegisteredDocuments,#przDocumentsModal) .rw-calendar[hidden]{display:none!important}
+ :is(#rrhhServerDialog,#przRegisteredDocuments,#przDocumentsModal) .rw-calendar-nav{display:grid;grid-template-columns:minmax(0,1fr) minmax(74px,.65fr);gap:6px}
+ :is(#rrhhServerDialog,#przRegisteredDocuments,#przDocumentsModal) .rw-calendar-nav select{min-width:0;width:100%;box-sizing:border-box;padding:6px;border:1px solid #c5d5e8;border-radius:8px;background:white;color:#18334e;font-size:13px}
+ :is(#rrhhServerDialog,#przRegisteredDocuments,#przDocumentsModal) .rw-calendar-hint{margin:6px 0 0;font-size:12px;color:#435d75}
+ :is(#rrhhServerDialog,#przRegisteredDocuments,#przDocumentsModal) .rw-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin-top:7px;text-align:center}
+ :is(#rrhhServerDialog,#przRegisteredDocuments,#przDocumentsModal) .rw-calendar-grid span{font-size:11px;padding:3px 0}
+ :is(#rrhhServerDialog,#przRegisteredDocuments,#przDocumentsModal) .rw-calendar-grid button{padding:5px 0;min-width:0;border:1px solid #c5d5e8;border-radius:8px;background:white;color:#18334e;font-size:12px;cursor:pointer}
+ :is(#rrhhServerDialog,#przRegisteredDocuments,#przDocumentsModal) .rw-calendar-grid button[aria-pressed="true"]{background:#155a98;color:white}
  `;
  document.head.append(style);
  const d=document.createElement('dialog');d.id='rrhhServerDialog';
@@ -62,7 +63,7 @@ const init = () => {
  let editingId = null;
  const names=['Datos personales','Organización','Contrato','Confirmación']; const panels=[];
  groups.forEach((group,i)=>{const p=document.createElement('section');p.className='rw-grid';if(i===1)p.classList.add('rw-organizacion');p.hidden=i!==0;panels.push(p);q('rwFields').append(p);group.forEach(([name,label,type,extra])=>{const l=document.createElement('label');l.textContent=label;const el=document.createElement(type==='select'?'select':type==='textarea'?'textarea':'input');el.name=name;if(el.tagName==='INPUT')el.type=type;if(typeof extra==='number')el.maxLength=extra;if(name==='numero_dependientes'){el.min='0';el.max='65535';el.step='1';el.placeholder='Ej. 0, 3, 10';}if(type==='select'){el.add(new Option(name==='usuario_id'?'Registro manual (sin usuario)':'Seleccione…',''));for(const [v,t] of extra)el.add(new Option(t,v));}if(['usuario_id','nombres','observacion'].includes(name))l.className='rw-full';l.append(el);p.append(type==='date'?dateField(l, el, label):l);});});
- function dateField(label, input, name) {
+ function dateField(label, input, name, scope = d) {
     const wrapper = document.createElement('div');
     wrapper.className = 'rw-date-field';
     const calendar = document.createElement('div');
@@ -75,7 +76,8 @@ const init = () => {
             close();
             return;
         }
-        d.querySelectorAll('.rw-calendar-toggle[aria-expanded="true"]').forEach(open => open.click());
+        if (input.disabled) return;
+        scope.querySelectorAll('.rw-calendar-toggle[aria-expanded="true"]').forEach(open => open.click());
         const now = new Date();
         const [selectedYear, selectedMonth] = input.value.split('-').map(Number);
         const firstYear = Math.min(1900, selectedYear || 1900);
@@ -806,6 +808,8 @@ const init = () => {
             remove.className = 'przRemoveDoc';
             second.append(button('Renombrar', () => renameFile(file)), remove);
             actions.append(first, second);
+            card.append(thumb, info, actions);
+            if (group.key !== 'sinclasificar') return card;
             const moveLabel = resultElement('label', 'przRegisteredDocMove', 'Mover a');
             const select = document.createElement('select');
             select.setAttribute('aria-label', 'Cambiar categoría de ' + file.nombre_original);
@@ -816,7 +820,7 @@ const init = () => {
                 if (target && target !== group) moveFile(file, target, select, group);
             };
             moveLabel.append(select);
-            card.append(thumb, info, actions, moveLabel);
+            card.append(moveLabel);
             card.draggable = true;
             card.addEventListener('dragstart', event => {
                 event.dataTransfer.setData('application/x-savia-rrhh-document', String(file.id));
@@ -1087,6 +1091,7 @@ const init = () => {
             const date = document.createElement('input');
             date.type = 'date';
             date.lang = 'es-CL';
+            date.name = 'contrato_fecha_documento';
             const files = document.createElement('input');
             files.type = 'file';
             files.multiple = true;
@@ -1094,7 +1099,7 @@ const init = () => {
             for (const [name, field] of [['Modalidad', modality], ['Fecha del documento', date], ['Seleccionar archivos', files]]) {
                 const fieldLabel = resultElement('label', field === files ? 'przDocFileLabel' : '', name);
                 fieldLabel.append(field);
-                fields.append(fieldLabel);
+                fields.append(field === date ? dateField(fieldLabel, date, name, form) : fieldLabel);
             }
             const submit = resultElement('button', 'przSectionUpload', 'Revisar y adjuntar');
             submit.type = 'submit';
@@ -1119,6 +1124,7 @@ const init = () => {
                 const reviewBody = resultElement('div');
                 const reviewFields = resultElement('div', 'przDocsFields');
                 const reviewDate = date.cloneNode(true);
+                reviewDate.name = 'contrato_fecha_confirmacion';
                 const now = new Date();
                 const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
                 reviewDate.value = date.value || today;
@@ -1129,7 +1135,7 @@ const init = () => {
                 for (const [name, field] of [['Fecha del documento', reviewDate], ['Modalidad', reviewModality], ['Tipo de documento', reviewType]]) {
                     const label = resultElement('label', '', name);
                     label.append(field);
-                    reviewFields.append(label);
+                    reviewFields.append(field === reviewDate ? dateField(label, reviewDate, name, reviewBody) : label);
                 }
 
                 const instructions = resultElement('p', 'przDocsMessage', 'Los nombres sugeridos siguen la estructura PRZ_APELLIDO_NOMBRE_TIPO_FECHA_CORRELATIVO. Puedes corregirlos antes de confirmar.');
@@ -1187,6 +1193,7 @@ const init = () => {
                             used.add(filename.toLowerCase());
                             return new File([file], filename, {type: file.type, lastModified: file.lastModified});
                         });
+                        reviewFields.querySelector('.rw-calendar-toggle[aria-expanded="true"]')?.click();
                         reviewDate.disabled = reviewModality.disabled = reviewType.disabled = true;
                         names.forEach(input => { input.disabled = true; });
                         while (uploaded < queue.length && !signal.aborted) {
@@ -1378,7 +1385,7 @@ const init = () => {
             const source = groups.find(group => group.files.includes(file));
             const card = Array.from(library.querySelectorAll('[data-registered-doc-id]')).find(item => item.dataset.registeredDocId === documentId);
             const select = card?.querySelector('select');
-            if (source && source !== target && select && !select.disabled) moveFile(file, target, select, source);
+            if (source?.key === 'sinclasificar' && source !== target && select && !select.disabled) moveFile(file, target, select, source);
         }, {signal});
 
         function updateDocumentGroups(files) {

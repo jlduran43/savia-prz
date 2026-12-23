@@ -7510,20 +7510,11 @@ async function integrate(){
 }
 // Utilizamos las mismas pestañas documentales del directorio original, con más categorías.
 PRZ_DOCUMENT_SECTIONS.splice(0,PRZ_DOCUMENT_SECTIONS.length,...CATS);
-// La pestaña de identidad tiene un renderizador especial: mostrar controles de mover
-// sin alterar su vista protegida de anverso/reverso.
-const originalIdentitySection=przIdentitySectionHtml;
-przIdentitySectionHtml=function(sec,matches,p,mod,open){
-  let html=originalIdentitySection(sec,matches,p,mod,open);
-  if(!matches.length)return html;
-  const controls=matches.map(d=>'<div class="przNativeIdMove" draggable="true" data-prz-drag-id="'+s(d.id)+'"><span>'+s(d.nombre)+'</span><label>Mover a <select data-prz-native-move="'+s(d.id)+'">'+CATS.map(c=>'<option value="'+s(c.key)+'"'+(c.key==='identidad'?' selected':'')+'>'+s(c.label.split(' · ')[0])+'</option>').join('')+'</select></label></div>').join('');
-  const i=html.lastIndexOf('</details>');
-  return i<0?html:html.slice(0,i)+'<div class="przNativeIdentityGroup"><strong>Organizar documentos de identidad</strong>'+controls+'</div>'+html.slice(i);
-};
 const originalItem=przDocDocumentItem;
 przDocDocumentItem=function(d){
  const html=originalItem(d);
- const selected=PRZ_DOCUMENT_SECTIONS.find(sec=>sec.tipos.includes(d.tipo))?.key||'sinclasificar';
+ const selected=przDocSectionOf(d);
+ if(selected!=='sinclasificar')return html;
  const move='<label class="przNativeMoveLabel">Mover a <select aria-label="Cambiar categoría de '+s(d.nombre)+'" data-prz-native-move="'+s(d.id)+'">'+PRZ_DOCUMENT_SECTIONS.map(sec=>'<option value="'+s(sec.key)+'"'+(sec.key===selected?' selected':'')+'>'+s(sec.label.split(' · ')[0])+'</option>').join('')+'</select></label>';
  return html.replace('<article class="przDocItem">','<article class="przDocItem" draggable="true" data-prz-drag-id="'+s(d.id)+'">').replace('</article>',move+'</article>');
 };
@@ -8715,4 +8706,4 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 </script>
 
 <script src="/js/rrhh-cedula-scanner.js?v=10"></script>
-<script src="/js/rrhh-trabajadores.js?v=42"></script>
+<script src="/js/rrhh-trabajadores.js?v=44"></script>
