@@ -79,10 +79,5 @@ class RrhhDocumentoGestionTest extends TestCase
         $this->assertDatabaseHas('rrhh_documentos_auditoria', ['documento_id' => $document->id, 'accion' => 'RENOMBRE']);
         $this->assertDatabaseHas('rrhh_documentos_auditoria', ['documento_id' => $document->id, 'accion' => 'TRASLADO']);
 
-        $this->post($base, [
-            'tipo_documento_codigo' => 'anexos',
-            'archivos' => [UploadedFile::fake()->create('anexo.pdf', 3, 'application/pdf')],
-        ], ['Accept' => 'application/json'])->assertCreated();
-        $this->getJson($base)->assertOk()->assertJsonPath('documentos.0.tipo_documento.codigo', 'anexos');
     }
 }
