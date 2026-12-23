@@ -200,7 +200,7 @@ class RrhhDocumentoController extends Controller
             'tipo_documento_codigo' => [
                 'required_without:tipo_documento_id',
                 'nullable',
-                'in:contratos,anexos',
+                'in:contratos,anexos,curriculum',
                 'prohibits:tipo_documento_id',
             ],
 
@@ -242,7 +242,11 @@ class RrhhDocumentoController extends Controller
             [$nombre, $requierePeriodo] = self::CATEGORIAS[$codigo];
             $tipo = RrhhTipoDocumento::firstOrCreate(
                 ['codigo' => $codigo],
-                ['nombre' => $nombre, 'requiere_periodo' => $requierePeriodo, 'activo' => true, 'orden' => $codigo === 'contratos' ? 1 : 2],
+                ['nombre' => $nombre, 'requiere_periodo' => $requierePeriodo, 'activo' => true, 'orden' => match ($codigo) {
+                    'contratos' => 1,
+                    'anexos' => 2,
+                    'curriculum' => 3,
+                }],
             );
             if (! $tipo->activo || $tipo->requiere_periodo !== $requierePeriodo) {
                 $tipo->update(['activo' => true, 'requiere_periodo' => $requierePeriodo]);
@@ -251,6 +255,12 @@ class RrhhDocumentoController extends Controller
             $tipo = RrhhTipoDocumento::query()
                 ->where('activo', true)
                 ->findOrFail($data['tipo_documento_id']);
+        }
+
+        if ($tipo->codigo === 'curriculum') {
+            $request->validate(['archivos.*' => ['mimes:pdf,doc,docx']], [
+                'archivos.*.mimes' => 'Selecciona un currículum en formato PDF o Word.',
+            ]);
         }
 
         $anio = $data['anio'] ?? null;

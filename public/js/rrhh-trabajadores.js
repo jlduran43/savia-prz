@@ -647,9 +647,9 @@ const init = () => {
         };
         for (const type of types) groupByCode(type.codigo).types.push(type);
 
-        function employmentDocumentMetadata(file) {
+        function documentMetadata(file) {
             try {
-                const prefix = ['SAVIA_CONTRATO:', 'SAVIA_ANEXO:'].find(value => file.observaciones?.startsWith(value));
+                const prefix = ['SAVIA_CONTRATO:', 'SAVIA_ANEXO:', 'SAVIA_CV:'].find(value => file.observaciones?.startsWith(value));
                 if (prefix) {
                     return JSON.parse(file.observaciones.slice(prefix.length)) || {};
                 }
@@ -684,7 +684,7 @@ const init = () => {
 
         function renameFile(file) {
             const body = resultElement('div', 'przDocsRenameRow');
-            const original = employmentDocumentMetadata(file).nombre_origen || file.nombre_original;
+            const original = documentMetadata(file).nombre_origen || file.nombre_original;
             body.append(resultElement('span', 'przOriginalName', 'Original: ' + original));
             const label = resultElement('label', '', 'Nombre institucional');
             const input = document.createElement('input');
@@ -720,7 +720,7 @@ const init = () => {
             const type = target.types.find(item => item.codigo === codigo) || target.types[0];
             const destination = type ? {tipo_documento_id: type.id} : {tipo_documento_codigo: codigo};
             const requiresPeriod = type ? Boolean(type.requiere_periodo) : ['liquidaciones', 'comprobantes', 'asistencia', 'boletas'].includes(target.key);
-            const date = employmentDocumentMetadata(file).fecha || '';
+            const date = documentMetadata(file).fecha || '';
             if (requiresPeriod) {
                 destination.anio = file.anio || Number(date.slice(0, 4)) || null;
                 destination.mes = file.mes || Number(date.slice(5, 7)) || null;
@@ -789,12 +789,15 @@ const init = () => {
             thumb.append(glyph, icon);
             const info = resultElement('div', 'przDocInfo');
             const period = [file.mes ? String(file.mes).padStart(2, '0') : null, file.anio].filter(Boolean).join('/');
-            const metadata = employmentDocumentMetadata(file);
+            const metadata = documentMetadata(file);
             const modality = {general: 'General', ct: 'Código del Trabajo', hon: 'Honorarios'}[metadata.modalidad];
             const date = metadata.fecha || file.created_at?.slice(0, 10) || 'Sin fecha';
             const name = resultElement('strong', '', file.nombre_original);
             name.title = file.nombre_original;
-            info.append(name, resultElement('small', '', [modality || (['contratos', 'anexos'].includes(group.key) ? 'General' : file.tipo_documento?.nombre), date, period, Math.round(file.tamano / 1024) + ' KB'].filter(Boolean).join(' · ')));
+            const details = group.key === 'cv'
+                ? [file.tipo_documento?.nombre || 'Currículum vitae']
+                : [modality || (['contratos', 'anexos'].includes(group.key) ? 'General' : file.tipo_documento?.nombre), date, period];
+            info.append(name, resultElement('small', '', [...details, Math.round(file.tamano / 1024) + ' KB'].filter(Boolean).join(' · ')));
             const actions = resultElement('div', 'przDocActions');
             const first = resultElement('div', 'przDocActionRow');
             first.append(button('Ver', () => previewFile(file)), button('Descargar', () => documents.descargar(id, file.id)));
@@ -1081,12 +1084,17 @@ const init = () => {
             return refresh;
         }
 
-        function renderEmploymentDocumentUpload(details, body, group) {
-            const documentType = group.key === 'anexos'
-                ? {code: 'anexos', type: 'anexo', label: 'ANEXO', metadata: 'SAVIA_ANEXO:'}
-                : {code: 'contratos', type: 'contrato', label: 'CONTRATO', metadata: 'SAVIA_CONTRATO:'};
+        function renderReviewedDocumentUpload(details, body, group) {
+            const documentType = {
+                contratos: {code: 'contratos', type: 'contrato', label: 'CONTRATO', metadata: 'SAVIA_CONTRATO:'},
+                anexos: {code: 'anexos', type: 'anexo', label: 'ANEXO', metadata: 'SAVIA_ANEXO:'},
+                cv: {code: 'curriculum', type: 'currículum', label: 'CV', metadata: 'SAVIA_CV:'},
+            }[group.key];
+            const requiresDetails = group.key !== 'cv';
             const form = resultElement('form', 'przContractUpload');
-            const hint = resultElement('p', 'przDocHint', 'Puedes arrastrar archivos directamente sobre esta tarjeta, incluso cuando esté cerrada. Se pedirá confirmación antes de guardarlos.');
+            const hint = resultElement('p', 'przDocHint', requiresDetails
+                ? 'Puedes arrastrar archivos directamente sobre esta tarjeta, incluso cuando esté cerrada. Se pedirá confirmación antes de guardarlos.'
+                : 'Selecciona o arrastra los currículums en formato PDF o Word. Confirma para incorporarlos al expediente.');
             const fields = resultElement('div', 'przDocUpload');
             const modality = document.createElement('select');
             for (const [value, label] of [['general', 'General'], ['ct', 'Código del Trabajo'], ['hon', 'Honorarios']]) {
@@ -1099,13 +1107,14 @@ const init = () => {
             const files = document.createElement('input');
             files.type = 'file';
             files.multiple = true;
-            files.accept = '.pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx';
-            for (const [name, field] of [['Modalidad', modality], ['Fecha del documento', date], ['Seleccionar archivos', files]]) {
+            files.accept = requiresDetails ? '.pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx' : '.pdf,.doc,.docx';
+            const uploadFields = requiresDetails ? [['Modalidad', modality], ['Fecha del documento', date]] : [];
+            for (const [name, field] of [...uploadFields, ['Seleccionar archivos', files]]) {
                 const fieldLabel = resultElement('label', field === files ? 'przDocFileLabel' : '', name);
                 fieldLabel.append(field);
                 fields.append(field === date ? dateField(fieldLabel, date, name, form) : fieldLabel);
             }
-            const submit = resultElement('button', 'przSectionUpload', 'Revisar y adjuntar');
+            const submit = resultElement('button', 'przSectionUpload', requiresDetails ? 'Revisar y adjuntar' : 'Adjuntar currículum');
             submit.type = 'submit';
             const feedback = resultElement('p', 'przDocHint przContractFeedback');
             feedback.setAttribute('role', 'status');
@@ -1118,7 +1127,8 @@ const init = () => {
                 if (uploading || signal.aborted) return;
                 const queue = Array.from(selected || []);
                 if (!queue.length) return;
-                const invalid = queue.find(file => !/\.(pdf|jpe?g|png|docx?|xlsx?)$/i.test(file.name) || file.size > 20 * 1024 * 1024);
+                const acceptedExtensions = requiresDetails ? /\.(pdf|jpe?g|png|docx?|xlsx?)$/i : /\.(pdf|docx?)$/i;
+                const invalid = queue.find(file => !acceptedExtensions.test(file.name) || file.size > 20 * 1024 * 1024);
                 if (invalid) {
                     feedback.textContent = 'Revisa el formato o tamaño de ' + invalid.name + '. El límite es de 20 MB por archivo.';
                     return;
@@ -1136,21 +1146,25 @@ const init = () => {
                 reviewModality.value = modality.value;
                 const reviewType = document.createElement('select');
                 reviewType.add(new Option(documentType.label, documentType.type));
-                for (const [name, field] of [['Fecha del documento', reviewDate], ['Modalidad', reviewModality], ['Tipo de documento', reviewType]]) {
+                const documentFields = requiresDetails ? [['Fecha del documento', reviewDate], ['Modalidad', reviewModality], ['Tipo de documento', reviewType]] : [];
+                for (const [name, field] of documentFields) {
                     const label = resultElement('label', '', name);
                     label.append(field);
                     reviewFields.append(field === reviewDate ? dateField(label, reviewDate, name, reviewBody) : label);
                 }
 
-                const instructions = resultElement('p', 'przDocsMessage', 'Los nombres sugeridos siguen la estructura PRZ_APELLIDO_NOMBRE_TIPO_FECHA_CORRELATIVO. Puedes corregirlos antes de confirmar.');
+                const instructions = resultElement('p', 'przDocsMessage', requiresDetails
+                    ? 'Los nombres sugeridos siguen la estructura PRZ_APELLIDO_NOMBRE_TIPO_FECHA_CORRELATIVO. Puedes corregirlos antes de confirmar.'
+                    : 'Confirma los archivos que se incorporarán al currículum vitae. Puedes cambiar su nombre si lo necesitas.');
                 const names = [];
                 const rows = queue.map(file => {
                     const row = resultElement('div', 'przDocsRenameRow');
                     row.append(resultElement('span', 'przOriginalName', 'Original: ' + file.name + ' · ' + Math.round(file.size / 1024) + ' KB'));
-                    const label = resultElement('label', '', 'Nombre sugerido (puedes editarlo)');
+                    const label = resultElement('label', '', requiresDetails ? 'Nombre sugerido (puedes editarlo)' : 'Nombre del archivo');
                     const input = document.createElement('input');
                     input.className = 'przProposedName';
                     input.maxLength = 180;
+                    if (!requiresDetails) input.value = file.name;
                     input.addEventListener('input', () => { input.dataset.edited = '1'; });
                     names.push(input);
                     label.append(input);
@@ -1174,12 +1188,15 @@ const init = () => {
                         used.add(suggested.toLowerCase());
                     });
                 }
-                suggestNames();
-                reviewDate.addEventListener('change', suggestNames);
-                reviewType.addEventListener('change', suggestNames);
+                if (requiresDetails) {
+                    suggestNames();
+                    reviewDate.addEventListener('change', suggestNames);
+                    reviewType.addEventListener('change', suggestNames);
+                }
                 const reviewStatus = resultElement('p', 'przDocsMessage');
                 reviewStatus.setAttribute('role', 'status');
-                reviewBody.append(reviewFields, instructions, ...rows, reviewStatus);
+                if (requiresDetails) reviewBody.append(reviewFields);
+                reviewBody.append(instructions, ...rows, reviewStatus);
                 przDocModalShow('Confirmar incorporación de ' + queue.length + ' archivo(s)', group.label, reviewBody,
                     '<button type="button" data-doc-cancel>Cancelar</button><button type="button" id="rrhhConfirmContracts" class="primaryDocAction">Confirmar y guardar</button>');
 
@@ -1205,7 +1222,8 @@ const init = () => {
                             await documents.subir({
                                 trabajadorId: id, tipoCodigo: documentType.code, archivos: [reviewed[uploaded]],
                                 observaciones: documentType.metadata + JSON.stringify({
-                                    modalidad: reviewModality.value, fecha: reviewDate.value, nombre_origen: queue[uploaded].name,
+                                    ...(requiresDetails ? {modalidad: reviewModality.value, fecha: reviewDate.value} : {}),
+                                    nombre_origen: queue[uploaded].name,
                                 }),
                             });
                             rows[uploaded].append(resultElement('p', 'przDocHint', 'Guardado'));
@@ -1281,8 +1299,8 @@ const init = () => {
             const body = resultElement('div', 'przDocCategoryBody');
             const cards = resultElement('div', 'przDocCards');
             details.append(heading, body);
-            if (['contratos', 'anexos'].includes(group.key)) {
-                renderEmploymentDocumentUpload(details, body, group);
+            if (['contratos', 'anexos', 'cv'].includes(group.key)) {
+                renderReviewedDocumentUpload(details, body, group);
             } else if (group.types.length) {
                 const upload = resultElement('form');
                 const fields = resultElement('div', 'przDocUpload');

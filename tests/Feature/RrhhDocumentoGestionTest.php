@@ -94,5 +94,22 @@ class RrhhDocumentoGestionTest extends TestCase
         Storage::disk('rrhh_privado')->assertExists($document->ruta_archivo);
         $this->getJson($base)->assertOk()->assertJsonPath('documentos.0.tipo_documento.codigo', 'anexos');
         $this->get($base.'/'.$document->id.'/download')->assertOk()->assertDownload('PRZ_PRUEBA_ANEXO_20261223_01.pdf');
+
+        $cv = $this->post($base, [
+            'tipo_documento_codigo' => 'curriculum',
+            'archivos' => [UploadedFile::fake()->create('curriculum.docx', 3, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')],
+            'observaciones' => 'SAVIA_CV:{"nombre_origen":"curriculum.docx"}',
+        ], ['Accept' => 'application/json'])->assertCreated();
+
+        $document = RrhhDocumento::findOrFail($cv->json('documentos.0.id'));
+        $this->assertSame('curriculum', $document->tipoDocumento->codigo);
+        $this->assertNull($document->anio);
+        $this->assertNull($document->mes);
+        Storage::disk('rrhh_privado')->assertExists($document->ruta_archivo);
+
+        $this->post($base, [
+            'tipo_documento_codigo' => 'curriculum',
+            'archivos' => [UploadedFile::fake()->create('foto.jpg', 3, 'image/jpeg')],
+        ], ['Accept' => 'application/json'])->assertUnprocessable();
     }
 }
