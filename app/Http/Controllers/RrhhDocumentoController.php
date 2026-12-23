@@ -200,7 +200,7 @@ class RrhhDocumentoController extends Controller
             'tipo_documento_codigo' => [
                 'required_without:tipo_documento_id',
                 'nullable',
-                'in:contratos',
+                Rule::in(array_keys(self::CATEGORIAS)),
                 'prohibits:tipo_documento_id',
             ],
 
@@ -237,13 +237,18 @@ class RrhhDocumentoController extends Controller
             ],
         ]);
 
-        if (($data['tipo_documento_codigo'] ?? null) === 'contratos') {
+        if (isset($data['tipo_documento_codigo'])) {
+            $codigo = $data['tipo_documento_codigo'];
+            [$nombre, $requierePeriodo] = self::CATEGORIAS[$codigo];
             $tipo = RrhhTipoDocumento::firstOrCreate(
-                ['codigo' => 'contratos'],
-                ['nombre' => 'Contratos', 'requiere_periodo' => false, 'activo' => true, 'orden' => 1],
+                ['codigo' => $codigo],
+                ['nombre' => $nombre, 'requiere_periodo' => $requierePeriodo, 'activo' => true, 'orden' => 1],
             );
-            if (! $tipo->activo || $tipo->requiere_periodo) {
+            if ($codigo === 'contratos' && (! $tipo->activo || $tipo->requiere_periodo)) {
                 $tipo->update(['activo' => true, 'requiere_periodo' => false]);
+            }
+            if (! $tipo->activo) {
+                throw ValidationException::withMessages(['tipo_documento_codigo' => 'La categoría seleccionada no está activa.']);
             }
         } else {
             $tipo = RrhhTipoDocumento::query()
