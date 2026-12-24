@@ -183,6 +183,29 @@ const init = () => {
 
  const summary=document.createElement('div');summary.className='rw-full rw-summary';panels[3].prepend(summary);const senior=document.createElement('p');senior.className='rw-full';panels[2].append(senior);
  const el=n=>f.elements.namedItem(n), val=n=>el(n).value.trim(); const msg=t=>q('rwMessage').textContent=t||'';
+ const phone = el('telefono');
+ phone.placeholder = 'Ej. +56 9 5488 9944';
+ phone.autocomplete = 'tel';
+ phone.inputMode = 'tel';
+
+ function formatPhone(value) {
+    const compact = value.replace(/[\s().-]/g, '');
+    const match = compact.match(/^(\+56)?(\d{9})$/);
+    if (!match) return value;
+    const [, country, number] = match;
+    const first = number.startsWith('9') || number.startsWith('2') ? 1 : 2;
+    return [country, number.slice(0, first), number.slice(first, -4), number.slice(-4)].filter(Boolean).join(' ');
+ }
+
+ phone.addEventListener('input', () => {
+    const before = phone.value.slice(0, phone.selectionStart).replace(/\D/g, '').length;
+    const formatted = formatPhone(phone.value);
+    if (formatted === phone.value) return;
+    phone.value = formatted;
+    let cursor = 0;
+    while (cursor < formatted.length && formatted.slice(0, cursor).replace(/\D/g, '').length < before) cursor++;
+    phone.setSelectionRange(cursor, cursor);
+ });
  let areas = new Map();
  let catalogRequest;
 
@@ -379,6 +402,8 @@ const init = () => {
     }
 
     const payload = Object.fromEntries(Array.from(new FormData(f), ([name, value]) => [name, value.trim() || null]));
+    const compactPhone = payload.telefono?.replace(/[\s().-]/g, '');
+    if (/^(?:\+56)?\d{9}$/.test(compactPhone)) payload.telefono = compactPhone;
     payload.tipo_contrato = payload.tipo_vinculo === 'honorarios'
         ? 'honorarios'
         : payload.tipo_contrato ?? payload.tipo_vinculo;
@@ -521,7 +546,7 @@ const init = () => {
 
         const personal = resultSection('Datos personales', [
             ['Fecha de nacimiento', date(worker.fecha_nacimiento)], ['Correo institucional', worker.email],
-            ['Teléfono institucional', worker.telefono], ['Formación', worker.formacion],
+            ['Teléfono institucional', formatPhone(worker.telefono || '')], ['Formación', worker.formacion],
         ]);
         const organization = resultSection('Organización', [
             ['Dependencia', worker.dependencia], ['Cargo del jefe inmediato', worker.cargo_jefe_inmediato],
@@ -1467,6 +1492,7 @@ const init = () => {
         if (['usuario_id', 'area', 'dependencia'].includes(name)) continue;
         const value = values[name] ?? '';
         el(name).value = type === 'date' ? String(value).slice(0, 10) : value;
+        if (name === 'telefono') phone.value = formatPhone(phone.value);
     }
     conditional();
     busy = true;
