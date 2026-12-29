@@ -186,6 +186,29 @@ const init = () => {
  const rutPattern = /^(?:[1-9]\d{5,7}|[1-9]\d?(\.\d{3}){2})-?[\dK]$/;
  const rutInput = el('rut');
  rutInput.placeholder = 'Ej. 12.345.678-5';
+ const rutStatus = document.createElement('span');
+ rutStatus.id = 'rwRutStatus';
+ rutStatus.setAttribute('role', 'status');
+ rutInput.setAttribute('aria-describedby', rutStatus.id);
+ rutInput.after(rutStatus);
+ style.textContent += `#rrhhServerDialog #rwRutStatus{font-size:12px;line-height:1.4}
+ #rrhhServerDialog [name="rut"][data-state]{border-color:var(--rut-color);outline-color:var(--rut-color)}
+ #rrhhServerDialog [name="rut"][data-state="valid"]{--rut-color:#176b45}
+ #rrhhServerDialog [name="rut"][data-state="invalid"]{--rut-color:#a12626}
+ #rrhhServerDialog [name="rut"][data-state]+#rwRutStatus{color:var(--rut-color)}`;
+ function updateRutStatus() {
+    const value = rutInput.value.trim();
+    const error = rutError(value);
+    const message = !value ? '' : error ? '✕ ' + error : '✓ RUT válido';
+    if (rutStatus.textContent !== message) rutStatus.textContent = message;
+    rutStatus.hidden = !value;
+    if (value) rutInput.dataset.state = error ? 'invalid' : 'valid';
+    else delete rutInput.dataset.state;
+    rutInput.setAttribute('aria-invalid', String(Boolean(error)));
+ }
+ rutInput.addEventListener('input', updateRutStatus);
+ rutInput.addEventListener('change', updateRutStatus);
+ updateRutStatus();
  rutInput.addEventListener('blur', () => {
     const rut = rutInput.value.trim().toUpperCase();
     if (!rutPattern.test(rut)) return;
@@ -428,6 +451,7 @@ const init = () => {
     conditional();
 
 });
+ el('usuario_id').addEventListener('change', updateRutStatus);
  f.addEventListener('input',conditional);f.addEventListener('change',conditional);q('rwBack').onclick=()=>showStep(step-1);q('rwNext').onclick=()=>{msg('');if(valid(step))showStep(step+1);};q('rwCancel').onclick=()=>{if(!busy)d.close();};d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
  f.addEventListener('submit', async event => {
     event.preventDefault();
@@ -1501,6 +1525,7 @@ const init = () => {
  }
  function prepareForm(title) {
     f.reset();
+    updateRutStatus();
     f.hidden = false;
     q('rwList').hidden = true;
     q('rwTitle').textContent = title;
@@ -1528,6 +1553,7 @@ const init = () => {
         if (['usuario_id', 'area', 'dependencia'].includes(name)) continue;
         const value = values[name] ?? '';
         el(name).value = type === 'date' ? String(value).slice(0, 10) : value;
+        if (name === 'rut') updateRutStatus();
         if (name === 'telefono') phone.value = formatPhone(phone.value);
     }
     conditional();
