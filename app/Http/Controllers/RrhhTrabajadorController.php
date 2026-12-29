@@ -135,7 +135,12 @@ class RrhhTrabajadorController extends Controller
 
         if (is_string($request->input('rut'))) {
             $rut = trim($request->input('rut'));
-            $request->merge(['rut' => $rut === '' ? null : ($this->normalizarRut($rut) ?: $rut)]);
+            if ($rut !== '' && ! preg_match('/^(?:[1-9]\d{5,7}|[1-9]\d?(?:\.\d{3}){2})-?[\dKk]$/D', $rut)) {
+                throw ValidationException::withMessages([
+                    'rut' => 'Ingresa el RUT completo con su dígito verificador. Ejemplo: 12.345.678-5.',
+                ]);
+            }
+            $request->merge(['rut' => $rut === '' ? null : $this->normalizarRut($rut)]);
         }
 
         $uniqueRut = Rule::unique(

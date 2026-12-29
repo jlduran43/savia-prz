@@ -183,6 +183,33 @@ const init = () => {
 
  const summary=document.createElement('div');summary.className='rw-full rw-summary';panels[3].prepend(summary);const senior=document.createElement('p');senior.className='rw-full';panels[2].append(senior);
  const el=n=>f.elements.namedItem(n), val=n=>el(n).value.trim(); const msg=t=>q('rwMessage').textContent=t||'';
+ const rutPattern = /^(?:[1-9]\d{5,7}|[1-9]\d?(\.\d{3}){2})-?[\dK]$/;
+ const rutInput = el('rut');
+ rutInput.placeholder = 'Ej. 12.345.678-5';
+ rutInput.addEventListener('blur', () => {
+    const rut = rutInput.value.trim().toUpperCase();
+    if (!rutPattern.test(rut)) return;
+    const compact = rut.replace(/[.-]/g, '');
+    const body = compact.slice(0, -1).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    rutInput.value = body + '-' + compact.slice(-1);
+ });
+
+ function rutError(value) {
+    const rut = value.trim().toUpperCase();
+    if (!rut) return '';
+    if (!rutPattern.test(rut)) {
+        return 'Ingresa el RUT completo con su dígito verificador. Ejemplo: 12.345.678-5.';
+    }
+    const compact = rut.replace(/[.-]/g, '');
+    let sum = 0;
+    for (let i = 0; i < compact.length - 1; i++) {
+        sum += Number(compact[compact.length - 2 - i]) * (2 + i % 6);
+    }
+    const check = (11 - sum % 11) % 11;
+    return compact.slice(-1) === (check === 10 ? 'K' : String(check))
+        ? '' : 'El dígito verificador del RUT no coincide. Revisa el número y el último carácter.';
+ }
+
  const phone = el('telefono');
  phone.placeholder = 'Ej. +56 9 5488 9944';
  phone.autocomplete = 'tel';
@@ -313,6 +340,15 @@ const init = () => {
  }
  function showStep(i){step=i;d.querySelectorAll('.rw-calendar-toggle[aria-expanded="true"]').forEach(toggle=>toggle.click());conditional();panels.forEach((p,j)=>p.hidden=j!==i);q('rwNav').replaceChildren(...names.map((n,j)=>{const s=document.createElement('span');s.textContent=(j+1)+'. '+n;if(j===i)s.className='active';return s;}));q('rwBack').hidden=i===0;q('rwNext').hidden=i===3;q('rwSave').hidden=i!==3;if(i===3)renderSummary();}
  function valid(i) {
+    if (i === 0) {
+        const error = rutError(rutInput.value);
+        if (error) {
+            showStep(0);
+            msg(error);
+            rutInput.focus();
+            return false;
+        }
+    }
     for (const field of panels[i].querySelectorAll('input,select,textarea')) {
         if (field.disabled || field.checkValidity()) continue;
         const label = field.labels?.[0]?.textContent.trim() || 'este campo';
