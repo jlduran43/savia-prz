@@ -186,29 +186,37 @@ const init = () => {
  const rutPattern = /^(?:[1-9]\d{5,7}|[1-9]\d?(\.\d{3}){2})-?[\dK]$/;
  const rutInput = el('rut');
  rutInput.placeholder = 'Ej. 12.345.678-5';
- const rutStatus = document.createElement('span');
- rutStatus.id = 'rwRutStatus';
- rutStatus.setAttribute('role', 'status');
- rutInput.setAttribute('aria-describedby', rutStatus.id);
- rutInput.after(rutStatus);
- style.textContent += `#rrhhServerDialog #rwRutStatus{font-size:12px;line-height:1.4}
- #rrhhServerDialog [name="rut"][data-state]{border-color:var(--rut-color);outline-color:var(--rut-color)}
- #rrhhServerDialog [name="rut"][data-state="valid"]{--rut-color:#176b45}
- #rrhhServerDialog [name="rut"][data-state="invalid"]{--rut-color:#a12626}
- #rrhhServerDialog [name="rut"][data-state]+#rwRutStatus{color:var(--rut-color)}`;
- function updateRutStatus() {
-    const value = rutInput.value.trim();
-    const error = rutError(value);
-    const message = !value ? '' : error ? '✕ ' + error : '✓ RUT válido';
-    if (rutStatus.textContent !== message) rutStatus.textContent = message;
-    rutStatus.hidden = !value;
-    if (value) rutInput.dataset.state = error ? 'invalid' : 'valid';
-    else delete rutInput.dataset.state;
-    rutInput.setAttribute('aria-invalid', String(Boolean(error)));
+ style.textContent += `#rrhhServerDialog .rw-field-status{font-size:12px;line-height:1.4}
+ #rrhhServerDialog input[data-state]{border-color:var(--field-color);outline-color:var(--field-color)}
+ #rrhhServerDialog input[data-state]:focus{outline:2px solid var(--field-color);outline-offset:1px}
+ #rrhhServerDialog input[data-state="valid"]{--field-color:#176b45}
+ #rrhhServerDialog input[data-state="invalid"]{--field-color:#a12626}
+ #rrhhServerDialog input[data-state]+.rw-field-status{color:var(--field-color)}`;
+
+ function attachStatus(input, validate, success) {
+    const status = document.createElement('span');
+    status.className = 'rw-field-status';
+    status.id = 'rw-' + input.name + '-status';
+    status.setAttribute('role', 'status');
+    input.setAttribute('aria-describedby', status.id);
+    input.after(status);
+    function update() {
+        const value = input.value.trim();
+        const error = value && validate(value);
+        const message = !value ? '' : error ? '✕ ' + error : '✓ ' + success;
+        if (status.textContent !== message) status.textContent = message;
+        status.hidden = !value;
+        if (value) input.dataset.state = error ? 'invalid' : 'valid';
+        else delete input.dataset.state;
+        input.setAttribute('aria-invalid', String(Boolean(error)));
+    }
+    input.addEventListener('input', update);
+    input.addEventListener('change', update);
+    update();
+    return update;
  }
- rutInput.addEventListener('input', updateRutStatus);
- rutInput.addEventListener('change', updateRutStatus);
- updateRutStatus();
+
+ const updateRutStatus = attachStatus(rutInput, rutError, 'RUT válido');
  rutInput.addEventListener('blur', () => {
     const rut = rutInput.value.trim().toUpperCase();
     if (!rutPattern.test(rut)) return;
@@ -237,6 +245,9 @@ const init = () => {
  phone.placeholder = 'Ej. +56 9 5488 9944';
  phone.autocomplete = 'tel';
  phone.inputMode = 'tel';
+ const updatePhoneStatus = attachStatus(phone, value =>
+    /^(?:\+56)?[1-9]\d{8}$/.test(value.replace(/[\s().-]/g, ''))
+        ? '' : 'Ingresa 9 dígitos. Puedes incluir el prefijo +56.', 'Formato de teléfono válido');
 
  function formatPhone(value) {
     const compact = value.replace(/[\s().-]/g, '');
@@ -1525,6 +1536,7 @@ const init = () => {
  }
  function prepareForm(title) {
     f.reset();
+    updatePhoneStatus();
     updateRutStatus();
     f.hidden = false;
     q('rwList').hidden = true;
@@ -1554,7 +1566,10 @@ const init = () => {
         const value = values[name] ?? '';
         el(name).value = type === 'date' ? String(value).slice(0, 10) : value;
         if (name === 'rut') updateRutStatus();
-        if (name === 'telefono') phone.value = formatPhone(phone.value);
+        if (name === 'telefono') {
+            phone.value = formatPhone(phone.value);
+            updatePhoneStatus();
+        }
     }
     conditional();
     busy = true;
