@@ -2266,6 +2266,11 @@ Route::middleware([
             [RrhhTrabajadorController::class, 'store']
         )->name('store');
 
+        Route::post(
+            '/verificar-correo',
+            [RrhhTrabajadorController::class, 'verificarCorreo']
+        )->name('verificar-correo');
+
         Route::get(
             '/areas',
             [RrhhTrabajadorController::class, 'areas']

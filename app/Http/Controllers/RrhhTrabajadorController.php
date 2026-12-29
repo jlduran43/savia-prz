@@ -7,6 +7,7 @@ use App\Models\RrhhArea;
 use App\Models\RrhhTrabajador;
 use App\Models\RrhhContrato;
 use App\Models\RrhhHistorialLaboral;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -128,10 +129,43 @@ class RrhhTrabajadorController extends Controller
     |--------------------------------------------------------------------------
     */
 
+    private function correoRegistrado(string $email, ?int $id, ?int $usuarioId): bool
+    {
+        return RrhhTrabajador::withTrashed()
+            ->when($id, fn ($query) => $query->whereKeyNot($id))
+            ->whereRaw('LOWER(TRIM(email)) = ?', [$email])
+            ->exists()
+            || User::query()
+                ->when($usuarioId, fn ($query) => $query->whereKeyNot($usuarioId))
+                ->whereRaw('LOWER(TRIM(email)) = ?', [$email])
+                ->exists();
+    }
+
+    public function verificarCorreo(Request $request): JsonResponse
+    {
+        $this->autorizar();
+        $datos = $request->validate([
+            'email' => ['required', 'email', 'max:255'],
+            'trabajador_id' => ['nullable', 'integer', 'exists:rrhh_trabajadores,id'],
+            'usuario_id' => ['nullable', 'integer', 'exists:users,id'],
+        ], self::MENSAJES_VALIDACION);
+
+        return response()->json(['disponible' => ! $this->correoRegistrado(
+            mb_strtolower(trim($datos['email'])),
+            $datos['trabajador_id'] ?? null,
+            $datos['usuario_id'] ?? null,
+        )]);
+    }
+
     private function validarTrabajador(
         Request $request,
         ?int $id = null
     ): array {
+
+        if (is_string($request->input('email'))) {
+            $email = mb_strtolower(trim($request->input('email')));
+            $request->merge(['email' => $email === '' ? null : $email]);
+        }
 
         if (is_string($request->input('rut'))) {
             $rut = trim($request->input('rut'));
@@ -235,6 +269,14 @@ class RrhhTrabajadorController extends Controller
             'rut.unique' => 'Ya existe un trabajador con este RUT.',
             'usuario_id.unique' => 'Este usuario ya tiene una ficha laboral.',
         ], self::NOMBRES_CAMPOS);
+
+        $usuarioId = $datos['usuario_id'] ?? null;
+        if ($id !== null && ! array_key_exists('usuario_id', $datos)) {
+            $usuarioId = RrhhTrabajador::findOrFail($id)->usuario_id;
+        }
+        if (isset($datos['email']) && $this->correoRegistrado($datos['email'], $id, $usuarioId)) {
+            throw ValidationException::withMessages(['email' => 'Este correo ya está registrado en SAVIA.']);
+        }
 
         if (isset($datos['rut']) && ! $this->rutValido($datos['rut'])) {
 
@@ -658,6 +700,19 @@ class RrhhTrabajadorController extends Controller
         return response()->json($areas);
     }
 
+    private function guardarTrabajador(RrhhTrabajador $trabajador): void
+    {
+        try {
+            $trabajador->save();
+        } catch (UniqueConstraintViolationException $error) {
+            if (str_contains($error->getMessage(), 'rrhh_trabajadores_email_unique')
+                || str_contains($error->getMessage(), 'rrhh_trabajadores.email')) {
+                throw ValidationException::withMessages(['email' => 'Este correo ya está registrado en SAVIA.']);
+            }
+            throw $error;
+        }
+    }
+
     public function store(Request $request)
     {
         $this->autorizar();
@@ -675,12 +730,14 @@ class RrhhTrabajadorController extends Controller
 
             // 1. Crear ficha personal.
 
-            $trabajador = RrhhTrabajador::create([
+            $trabajador = new RrhhTrabajador([
                 ...$datosTrabajador,
                 'dependencia' => $datosContrato['dependencia'] ?? null,
                 'cargo_jefe_inmediato' => $datosContrato['cargo_jefe_inmediato'] ?? null,
                 'activo' => true,
             ]);
+
+            $this->guardarTrabajador($trabajador);
 
             // 2. Crear contrato inicial.
 
@@ -786,7 +843,7 @@ class RrhhTrabajadorController extends Controller
                     $trabajador->getRawOriginal($campo);
             }
 
-            $trabajador->save();
+            $this->guardarTrabajador($trabajador);
 
             $trabajador->historialLaboral()->create([
 
@@ -844,7 +901,7 @@ class RrhhTrabajadorController extends Controller
             if ($cambios || $cambiosContrato) {
                 $antes = Arr::only($trabajador->getRawOriginal(), array_keys($cambios));
                 $antes['contrato'] = Arr::only($contrato->getRawOriginal(), array_keys($cambiosContrato));
-                $trabajador->save();
+                $this->guardarTrabajador($trabajador);
                 if ($cambiosContrato) {
                     $contrato->save();
                 }

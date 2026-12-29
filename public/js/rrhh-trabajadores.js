@@ -200,9 +200,17 @@ const init = () => {
     status.setAttribute('role', 'status');
     input.setAttribute('aria-describedby', status.id);
     input.after(status);
-    function update() {
+    function update(event, result) {
         const value = input.value.trim();
-        const error = value && validate(value);
+        const error = result ?? validate(value);
+        input.toggleAttribute('aria-busy', error === 'pending');
+        if (error === 'pending') {
+            status.hidden = false;
+            status.textContent = 'Comprobando disponibilidad…';
+            delete input.dataset.state;
+            input.setAttribute('aria-invalid', 'false');
+            return;
+        }
         const message = !value ? '' : error ? '✕ ' + error : '✓ ' + success;
         if (status.textContent !== message) status.textContent = message;
         status.hidden = !value;
@@ -215,6 +223,29 @@ const init = () => {
     update();
     return update;
  }
+
+ const emailInput = el('email');
+ let emailTimer;
+ let emailCheck = 0;
+ const updateEmailStatus = attachStatus(emailInput, value => {
+    clearTimeout(emailTimer);
+    const check = ++emailCheck;
+    if (!value) return '';
+    if (emailInput.validity.typeMismatch || value.length > 255) return 'Ingresa una dirección de correo válida.';
+    emailTimer = setTimeout(async () => {
+        try {
+            const result = await request(api + '/verificar-correo', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({email: value, trabajador_id: editingId, usuario_id: val('usuario_id') || null}),
+            });
+            if (check === emailCheck) updateEmailStatus(null, result.disponible ? '' : 'Este correo ya está registrado en SAVIA.');
+        } catch (error) {
+            if (check === emailCheck) updateEmailStatus(null, error.fields?.email?.[0] || 'No se pudo comprobar el correo. Vuelve a intentarlo.');
+        }
+    }, 350);
+    return 'pending';
+ }, 'Correo disponible');
 
  const updateRutStatus = attachStatus(rutInput, rutError, 'RUT válido');
  rutInput.addEventListener('blur', () => {
@@ -245,7 +276,7 @@ const init = () => {
  phone.placeholder = 'Ej. +56 9 5488 9944';
  phone.autocomplete = 'tel';
  phone.inputMode = 'tel';
- const updatePhoneStatus = attachStatus(phone, value =>
+ const updatePhoneStatus = attachStatus(phone, value => !value ||
     /^(?:\+56)?[1-9]\d{8}$/.test(value.replace(/[\s().-]/g, ''))
         ? '' : 'Ingresa 9 dígitos. Puedes incluir el prefijo +56.', 'Formato de teléfono válido');
 
@@ -374,6 +405,16 @@ const init = () => {
  }
  function showStep(i){step=i;d.querySelectorAll('.rw-calendar-toggle[aria-expanded="true"]').forEach(toggle=>toggle.click());conditional();panels.forEach((p,j)=>p.hidden=j!==i);q('rwNav').replaceChildren(...names.map((n,j)=>{const s=document.createElement('span');s.textContent=(j+1)+'. '+n;if(j===i)s.className='active';return s;}));q('rwBack').hidden=i===0;q('rwNext').hidden=i===3;q('rwSave').hidden=i!==3;if(i===3)renderSummary();}
  function valid(i) {
+    if (i === 0 && emailInput.hasAttribute('aria-busy')) {
+        showStep(0);
+        emailInput.focus();
+        return false;
+    }
+    if (i === 0 && emailInput.dataset.state === 'invalid') {
+        showStep(0);
+        emailInput.focus();
+        return false;
+    }
     if (i === 0) {
         const error = rutError(rutInput.value);
         if (error) {
@@ -463,6 +504,7 @@ const init = () => {
 
 });
  el('usuario_id').addEventListener('change', updateRutStatus);
+ el('usuario_id').addEventListener('change', updateEmailStatus);
  f.addEventListener('input',conditional);f.addEventListener('change',conditional);q('rwBack').onclick=()=>showStep(step-1);q('rwNext').onclick=()=>{msg('');if(valid(step))showStep(step+1);};q('rwCancel').onclick=()=>{if(!busy)d.close();};d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
  f.addEventListener('submit', async event => {
     event.preventDefault();
@@ -500,6 +542,11 @@ const init = () => {
         if (editingId) await showDetail(editingId);
         else await showList(1, data.trabajador.id);
     } catch (error) {
+        if (error.fields?.email) {
+            clearTimeout(emailTimer);
+            emailCheck++;
+            updateEmailStatus(null, error.fields.email[0]);
+        }
         const field = Object.keys(error.fields || {})[0];
         const fieldStep = groups.findIndex(group => group.some(([name]) => name === field));
         if (fieldStep >= 0) showStep(fieldStep);
@@ -1536,6 +1583,9 @@ const init = () => {
  }
  function prepareForm(title) {
     f.reset();
+    clearTimeout(emailTimer);
+    emailCheck++;
+    updateEmailStatus();
     updatePhoneStatus();
     updateRutStatus();
     f.hidden = false;
@@ -1589,6 +1639,7 @@ const init = () => {
         }
         select.value = id;
     }
+    updateEmailStatus();
  }
  original.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();openNew();},true);
  const source = document.getElementById('directorySource');
