@@ -51,6 +51,30 @@ const init = () => {
  :is(#rrhhServerDialog,#przRegisteredDocuments,#przDocumentsModal) .rw-calendar-grid button{padding:5px 0;min-width:0;border:1px solid #c5d5e8;border-radius:8px;background:white;color:#18334e;font-size:12px;cursor:pointer}
  :is(#rrhhServerDialog,#przRegisteredDocuments,#przDocumentsModal) .rw-calendar-grid button[aria-pressed="true"]{background:#155a98;color:white}
  `;
+ style.textContent += `
+ #rrhhServerDialog:has(.rw-directory-list){padding:0;overflow:hidden;max-height:90dvh;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr);font-family:inherit;border-radius:20px}
+ #rrhhServerDialog:has(.rw-directory-list):not([open]){display:none}
+ #rrhhServerDialog:has(.rw-directory-list) #rwTitle{grid-area:1/1;margin:0;align-self:center;padding:20px 0 20px 24px;font-size:21px;letter-spacing:-.4px}
+ #rrhhServerDialog:has(.rw-directory-list) #rwList{display:contents}
+ #rrhhServerDialog:has(.rw-directory-list) #rwList>.rw-results-toolbar{grid-area:1/2;margin:0;padding:14px 22px 14px 10px}
+ #rrhhServerDialog .rw-directory-list{grid-area:2/1/3/3;overflow:auto;overscroll-behavior:contain;background:#f5f8fa;padding:18px 24px 22px;border-top:1px solid #e1e9ef}
+ #rrhhServerDialog .rw-directory-list .rw-result-list{background:white;border-color:#dfe8ee;border-radius:14px}
+ #rrhhServerDialog .rw-directory-list .rw-worker-row{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:14px;padding:16px 18px}
+ #rrhhServerDialog .rw-worker-row strong{font-size:16px;overflow-wrap:anywhere}
+ #rrhhServerDialog .rw-worker-row small{color:#536d80;font-variant-numeric:tabular-nums}
+ #rrhhServerDialog .rw-worker-avatar{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#e3f1eb;color:#176343;font-size:15px;font-weight:700}
+ #rrhhServerDialog .rw-worker-row button{background:white;color:#155a98;border-color:#c9dceb;font-weight:600;white-space:nowrap}
+ #rrhhServerDialog .rw-worker-row button:hover{background:#eaf3fc}
+ #rrhhServerDialog .rw-directory-list button:focus-visible{outline:2px solid #155a98;outline-offset:2px}
+ @media(max-width:520px){
+ #rrhhServerDialog:has(.rw-directory-list) #rwTitle{font-size:18px;padding-left:14px}
+ #rrhhServerDialog:has(.rw-directory-list) #rwList>.rw-results-toolbar{padding-right:12px}
+ #rrhhServerDialog .rw-directory-list{padding:12px}
+ #rrhhServerDialog .rw-directory-list .rw-worker-row{grid-template-columns:36px minmax(0,1fr);gap:8px 12px;padding:14px}
+ #rrhhServerDialog .rw-worker-avatar{width:36px;height:36px;font-size:13px}
+ #rrhhServerDialog .rw-worker-row button{grid-column:2;justify-self:start;min-height:42px}
+ }
+ `;
  document.head.append(style);
  const d=document.createElement('dialog');d.id='rrhhServerDialog';
  d.innerHTML=`<h2 id="rwTitle">Registrar trabajador</h2><div id="rwMessage" role="status" aria-live="polite" class="rw-error"></div><form id="rwForm" novalidate><div class="rw-nav" id="rwNav"></div><div id="rwFields"></div><div class="rw-footer"><button type="button" id="rwCancel">Cancelar</button><button type="button" id="rwBack">Anterior</button><button type="button" id="rwNext" class="rw-primary">Siguiente</button><button type="submit" id="rwSave" class="rw-primary" hidden>Guardar ficha</button></div></form><section id="rwList" hidden></section>`;
@@ -597,6 +621,7 @@ const init = () => {
  async function showList(page = 1, savedId = null) {
     listPage = page;
     const body = resultView('Trabajadores registrados');
+    body.classList.add('rw-directory-list');
     if (savedId) {
         const success = resultElement('div', 'rw-result-success');
         success.setAttribute('role', 'status');
@@ -609,7 +634,8 @@ const init = () => {
         body.append(success);
     }
     const list = resultElement('section', 'rw-result-list');
-    list.append(resultElement('h3', '', 'Listado de trabajadores'));
+    const count = resultElement('h3', '', 'Listado de trabajadores');
+    list.append(count);
     const loading = resultElement('p', 'rw-result-note', 'Cargando trabajadores…');
     loading.setAttribute('role', 'status');
     list.append(loading);
@@ -619,13 +645,22 @@ const init = () => {
         const data = await request(api + '?page=' + page);
         if (!Array.isArray(data.data)) throw Error('Formato de listado inesperado');
         loading.remove();
+        if (Number.isInteger(data.total)) count.textContent = data.total + (data.total === 1 ? ' trabajador' : ' trabajadores');
         if (!data.data.length) list.append(resultElement('p', 'rw-result-note', 'No hay trabajadores registrados.'));
         for (const worker of data.data) {
             const row = resultElement('div', 'rw-worker-row');
+            const initials = [worker.nombres, worker.apellido_paterno, worker.apellido_materno]
+                .map(value => value?.trim()?.[0]).filter(Boolean).slice(0, 2).join('').toUpperCase();
+            const avatar = resultElement('span', 'rw-worker-avatar', initials || '—');
+            avatar.setAttribute('aria-hidden', 'true');
             const name = resultElement('div');
+            const rut = String(worker.rut || '').replace(/[.-]/g, '').toUpperCase();
+            const formatted = /^(\d{6,8})([\dK])$/.test(rut)
+                ? rut.slice(0, -1).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + '-' + rut.slice(-1)
+                : worker.rut;
             name.append(resultElement('strong', '', workerName(worker)),
-                resultElement('small', '', worker.rut ? 'RUT ' + worker.rut : 'RUT pendiente'));
-            row.append(name, button('Ver ficha', () => showDetail(worker.id)));
+                resultElement('small', '', formatted ? 'RUT ' + formatted : 'RUT pendiente'));
+            row.append(avatar, name, button('Ver ficha →', () => showDetail(worker.id)));
             list.append(row);
         }
 
@@ -1590,6 +1625,7 @@ const init = () => {
     updateRutStatus();
     f.hidden = false;
     q('rwList').hidden = true;
+    q('rwList').replaceChildren();
     q('rwTitle').textContent = title;
     msg('');
     showStep(0);
